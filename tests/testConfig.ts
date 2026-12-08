@@ -11,5 +11,6 @@ export const testConfig: Config = {
   emailCodeSecret: 'test-email-code-secret-at-least-32-chars',
   accessLogEnabled: false,
   geo: { apiKey: null, testIp: null },
-  mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', logCodes: true },
+  mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: true },
+  files: { uploadPrefix: 'app/' },
 };

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Equitime Chronometer API 2.0",
-    "description": "Pruebas locales del API 2.0 contra echronometer_test. Usa el entorno `Equitime Chronometer Local` (puerto 4400) y el túnel (`scripts/tunnel.sh`). Córrela en orden: crea una cuenta nueva `qa-…@example.invalid` en cada corrida. Se publica con `npm run postman:sync` y se prueba de punta a punta con `npm run postman:e2e`.",
+    "description": "Pruebas locales del API 2.0 contra echronometer_test. Usa el entorno `Equitime Chronometer Local` (puerto 4400) y el túnel (`scripts/tunnel.sh`). Córrela en orden: crea una cuenta nueva `qa-…@example.invalid` en cada corrida, recorre el acceso (0-18) y «Más» (19-34), y al final borra la cuenta. Se publica con `npm run postman:sync` y se prueba de punta a punta con `npm run postman:e2e`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -28,6 +28,18 @@
     {
       "key": "deviceId2",
       "value": "postman-device-2"
+    },
+    {
+      "key": "updatedAt",
+      "value": ""
+    },
+    {
+      "key": "olderAt",
+      "value": ""
+    },
+    {
+      "key": "newPassword",
+      "value": ""
     }
   ],
   "item": [
@@ -604,6 +616,525 @@
             "type": "text/javascript",
             "exec": [
               "pm.test('responde 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19. Entrar otra vez para «Más» (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"{{deviceId2}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 16\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "La sesión del paso 17 se cerró. Desde aquí, todo va con el token: 02-MAS."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('token', body.token);",
+              "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20. Tu perfil (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('sin la clave', () => { if (!(!('password' in pm.response.json()) && pm.response.json().email === pm.collectionVariables.get('email'))) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21. Cambiar nombre y teléfono (200)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Postman\",\n  \"lastName\": \"QA\",\n  \"phoneNumber\": \"+506 0000 0000\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('nombre nuevo', () => { if (!(pm.response.json().firstName === 'Postman')) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22. Cambiar el correo: es de solo lectura (400)",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"otro-{{email}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('código VALIDATION_FAILED', () => { if (pm.response.json().error?.code !== 'VALIDATION_FAILED') throw new Error(pm.response.json().error?.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23. Tus teléfonos (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me/devices",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('este teléfono marcado', () => { if (!(pm.response.json().devices.some((device) => device.current && device.deviceId === pm.collectionVariables.get('deviceId2')))) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24. Tus accesos de los últimos 30 días (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me/logins",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('lista', () => { if (!(Array.isArray(pm.response.json().logins))) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25. Preferencias del cronómetro: las de la 2.3.1 por defecto (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me/preferences",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('12 claves, sin marca', () => { if (!(Object.keys(pm.response.json().chronometer).length === 12 && pm.response.json().updatedAt === null && pm.response.json().chronometer.workoutSurface === 'Dirt')) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26. Guardar las preferencias (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/me/preferences",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"chronometer\": {\n    \"workoutSurface\": \"Turf\",\n    \"unassignedHorseColor\": \"Chestnut\",\n    \"workoutColor\": 4278190080,\n    \"lapFontColor\": 4294198070,\n    \"partialFontColor\": 4278190080,\n    \"totalFontColor\": 4278190080,\n    \"speedFontColor\": 4278190080,\n    \"isFirstCall\": false,\n    \"isPaddock\": true,\n    \"isHorseRunning\": false,\n    \"isSaveOnStop\": true,\n    \"useVolumeButtons\": true\n  },\n  \"updatedAt\": \"{{updatedAt}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// La hora del teléfono en que el usuario hizo el cambio.",
+              "pm.collectionVariables.set('updatedAt', new Date().toISOString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('aplicado', () => { if (!(pm.response.json().applied === true && pm.response.json().chronometer.workoutSurface === 'Turf')) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27. Un cambio más viejo no pisa el guardado (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/me/preferences",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"chronometer\": {\n    \"workoutSurface\": \"Dirt\",\n    \"unassignedHorseColor\": \"Unassigned\",\n    \"workoutColor\": 4278190080,\n    \"lapFontColor\": 4278190080,\n    \"partialFontColor\": 4278190080,\n    \"totalFontColor\": 4278190080,\n    \"speedFontColor\": 4278190080,\n    \"isFirstCall\": false,\n    \"isPaddock\": false,\n    \"isHorseRunning\": false,\n    \"isSaveOnStop\": false,\n    \"useVolumeButtons\": true\n  },\n  \"updatedAt\": \"{{olderAt}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Un teléfono que estuvo sin red manda un cambio de hace una hora: gana el guardado.",
+              "pm.collectionVariables.set('olderAt', new Date(Date.now() - 3600 * 1000).toISOString());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('no aplicado; devuelve lo guardado', () => { if (!(pm.response.json().applied === false && pm.response.json().chronometer.workoutSurface === 'Turf')) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28. Escribir a soporte (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/me/support",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"message\": \"Mensaje de prueba de Postman: fuera de producción no sale ningún correo.\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('número de solicitud', () => { if (!(pm.response.json().sent === true && pm.response.json().requestNumber > 0)) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "29. Subir la foto: sin almacenamiento todavía (503)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/files/uploads",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purpose\": \"avatar\",\n  \"contentType\": \"image/jpeg\",\n  \"size\": 250000\n}"
+        },
+        "description": "Nada se sube a Spaces sin el sí de Luis (02-MAS, abierto 1)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 503', () => pm.response.to.have.status(503));",
+              "pm.test('código STORAGE_UNAVAILABLE', () => { if (pm.response.json().error?.code !== 'STORAGE_UNAVAILABLE') throw new Error(pm.response.json().error?.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "30. Cambiar la clave con la actual mala (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/me/password",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"wrong-password\",\n  \"newPassword\": \"whatever123\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 401', () => pm.response.to.have.status(401));",
+              "pm.test('código INVALID_CREDENTIALS', () => { if (pm.response.json().error?.code !== 'INVALID_CREDENTIALS') throw new Error(pm.response.json().error?.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "31. Cambiar la clave (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/me/password",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('newPassword', `${pm.environment.get('password')}-2`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('cambiada', () => { if (!(pm.response.json().changed === true)) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "32. Borrar la cuenta con la clave vieja (401)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{password}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 401', () => pm.response.to.have.status(401));",
+              "pm.test('código INVALID_CREDENTIALS', () => { if (pm.response.json().error?.code !== 'INVALID_CREDENTIALS') throw new Error(pm.response.json().error?.code); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "33. Borrar la cuenta (200)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{newPassword}}\"\n}"
+        },
+        "description": "Borra la cuenta de la corrida y todo lo suyo (02-MAS, 3.8)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('borrada', () => { if (!(pm.response.json().deleted === true)) throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "34. Tu perfil con la cuenta borrada (401)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/me",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 401', () => pm.response.to.have.status(401));"
             ]
           }
         }

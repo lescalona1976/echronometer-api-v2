@@ -23,7 +23,8 @@ export type ErrorCode =
   | 'RESEND_TOO_SOON'
   | 'RESEND_DAILY_LIMIT'
   | 'INTERNAL_ERROR'
-  | 'MAIL_UNAVAILABLE';
+  | 'MAIL_UNAVAILABLE'
+  | 'STORAGE_UNAVAILABLE';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -54,6 +55,8 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   RESEND_DAILY_LIMIT: 429,
   INTERNAL_ERROR: 500,
   MAIL_UNAVAILABLE: 503,
+  // Sin almacenamiento de archivos configurado (02-MAS, 3.7).
+  STORAGE_UNAVAILABLE: 503,
 };
 
 export class AppError extends Error {

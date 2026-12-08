@@ -20,6 +20,8 @@ export const MESSAGES = {
   TOO_MANY_CODE_REQUESTS: 'Too many code requests. Please try again later.',
   EMAIL_NOT_FOUND: 'This email is not in our records. Please check that you typed it correctly.',
   MAIL_UNAVAILABLE: 'The email could not be sent. Please try again later.',
+  STORAGE_UNAVAILABLE: 'File storage is not available right now. Please try again later.',
+  TOO_MANY_SUPPORT_MESSAGES: 'Too many support messages. Please try again later.',
   ACCOUNT_DISABLED: 'Your account has been deactivated. Please consult your system administrator.',
   UPDATE_REQUIRED: 'Please update EquiTime Chronometer from the App Store or Google Play to continue.',
   DEVICE_LIMIT: 'This account has reached its device limit.',

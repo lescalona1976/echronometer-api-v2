@@ -9,7 +9,7 @@ export type MailLanguage = (typeof MAIL_LANGUAGES)[number];
 
 export type MailRecipient = { firstName: string; lastName: string; email: string };
 
-type MailKind = 'verificationCode' | 'welcome' | 'passwordReset';
+type MailKind = 'verificationCode' | 'welcome' | 'passwordReset' | 'support';
 
 // Los textos en los dos idiomas de la app. El nombre y los datos llegan ya escapados.
 const VERIFICATION_CODE: Record<MailLanguage, { subject: string; highlight: string; body: (name: string, code: string, minutes: number) => string }> = {
@@ -75,6 +75,29 @@ ${password}
   },
 };
 
+// Soporte (02-MAS, 3.6): el acuse al usuario con su mensaje, como `sendEmailSuggestions` del API actual. El equipo lo
+// recibe en la copia oculta (`SUPPORT_BCC`).
+const SUPPORT: Record<MailLanguage, { subject: (number: number) => string; body: (name: string, email: string, number: number, message: string) => string }> = {
+  en: {
+    subject: (number) => `EquiTime Chronometer - Support request No. ${number}`,
+    body: (name, email, number, message) => `<h2>Support request No. ${number}</h2>
+<p>Dear ${name},</p>
+<p>${email}</p>
+<p>Thank you for writing to us. We received your message and will answer you as soon as possible.</p>
+<p><u>Message:</u></p>
+<p><i>${message}</i></p>`,
+  },
+  es: {
+    subject: (number) => `EquiTime Chronometer - Solicitud de soporte n.º ${number}`,
+    body: (name, email, number, message) => `<h2>Solicitud de soporte n.º ${number}</h2>
+<p>Hola, ${name}:</p>
+<p>${email}</p>
+<p>Gracias por escribirnos. Recibimos tu mensaje y te responderemos lo antes posible.</p>
+<p><u>Mensaje:</u></p>
+<p><i>${message}</i></p>`,
+  },
+};
+
 type Message = { kind: MailKind; to: string; bcc?: string; subject: string; html: string; secret?: string };
 
 // Nunca lanza: un correo que falla no puede dejar a medias una cuenta ya creada. Los envíos que el usuario espera
@@ -135,6 +158,20 @@ export class Mailer {
       subject: text.subject,
       html: mailLayout(text.body(name, mailHighlight(text.highlight, escapeHtml(temporaryPassword)), ttlHours), language),
       secret: temporaryPassword,
+    });
+  }
+
+  // Devuelve si salió: el usuario espera la respuesta y la app le dice si falló.
+  sendSupport(recipient: MailRecipient, message: string, requestNumber: number, language: MailLanguage = 'en'): Promise<boolean> {
+    const text = SUPPORT[language];
+    const name = escapeHtml(`${recipient.firstName} ${recipient.lastName}`.trim());
+    const body = escapeHtml(message).replace(/\n/g, '<br>');
+    return this.send({
+      kind: 'support',
+      to: recipient.email,
+      bcc: this.config.supportBcc || undefined,
+      subject: text.subject(requestNumber),
+      html: mailLayout(text.body(name, escapeHtml(recipient.email), requestNumber, body), language),
     });
   }
 

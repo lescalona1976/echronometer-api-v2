@@ -276,9 +276,15 @@ export class FakeRefreshTokens {
       if (row.idUser === idUser && row.deviceId === deviceId) row.revoked = true;
     }
   }
+
+  async revokeOtherDevices(idUser: string, deviceId: string) {
+    for (const row of this.rows.values()) {
+      if (row.idUser === idUser && row.deviceId !== deviceId) row.revoked = true;
+    }
+  }
 }
 
-export type SentMail = { kind: string; to: string; secret?: string; language?: string };
+export type SentMail = { kind: string; to: string; secret?: string; language?: string; message?: string };
 
 export class FakeMailer {
   sent: SentMail[] = [];
@@ -295,6 +301,11 @@ export class FakeMailer {
 
   async sendPasswordReset(recipient: MailRecipient, password: string, _ttl: number, language?: string) {
     this.sent.push({ kind: 'passwordReset', to: recipient.email, secret: password, language });
+    return !this.fail;
+  }
+
+  async sendSupport(recipient: MailRecipient, message: string, _number: number, language?: string) {
+    this.sent.push({ kind: 'support', to: recipient.email, message, language });
     return !this.fail;
   }
 }

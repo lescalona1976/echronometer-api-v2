@@ -3,22 +3,31 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import type { Config } from './core/config.js';
 import type { Db } from './core/db.js';
+import { authenticate } from './middleware/authenticate.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestId } from './middleware/requestId.js';
 import { AuthRepository } from './modules/auth/auth.repository.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { AuthService } from './modules/auth/auth.service.js';
+import { fileRoutes } from './modules/files/files.routes.js';
+import { FilesService } from './modules/files/files.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import { MeRepository } from './modules/me/me.repository.js';
+import { meRoutes } from './modules/me/me.routes.js';
+import { MeService } from './modules/me/me.service.js';
 import { AccessLog } from './shared/accessLog.js';
 import {
   AttemptLimiter,
   EMAIL_CODE_IP_RULES,
   LOGIN_RULES,
+  PASSWORD_CHECK_RULES,
   REGISTER_RULES,
   RESET_EMAIL_RULES,
   RESET_IP_RULES,
+  SUPPORT_RULES,
 } from './shared/attemptLimiter.js';
 import { EmailCodes } from './shared/emailCodes.js';
+import { UnavailableFileStore, type FileStore } from './shared/fileStorage.js';
 import { GeoLocation } from './shared/geoLocation.js';
 import { Mailer } from './shared/mail.js';
 import { PushTokens } from './shared/pushTokens.js';
@@ -32,10 +41,10 @@ export function exposesDevCode(env: Config['env']): boolean {
   return env !== 'production';
 }
 
-// `mailer` se inyecta en las pruebas para ver qué se habría enviado.
-export type AppDependencies = { logger: Logger; db: Db; config: Config; mailer?: Mailer };
+// `mailer` y `fileStore` se inyectan en las pruebas para ver qué se habría enviado o subido.
+export type AppDependencies = { logger: Logger; db: Db; config: Config; mailer?: Mailer; fileStore?: FileStore };
 
-export function createApp({ logger, db, config, mailer: customMailer }: AppDependencies): Express {
+export function createApp({ logger, db, config, mailer: customMailer, fileStore: customFileStore }: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -77,7 +86,25 @@ export function createApp({ logger, db, config, mailer: customMailer }: AppDepen
   // nginx recibe `/v2/...` y lo entrega sin ese prefijo, como en eAuction 2.0.
   app.use('/health', healthRoutes);
   app.use('/auth', authRoutes({ service: authService, repository, accessLog, mailer, logger }));
-  // Las rutas con sesión llegan en los tramos siguientes, detrás de `authenticate(tokens, sessions, logger)`.
+
+  // Las rutas con sesión (02-MAS en adelante).
+  const requireAuth = authenticate(tokens, sessions, logger);
+  const meRepository = new MeRepository(db);
+  const meService = new MeService(
+    repository,
+    meRepository,
+    refreshTokens,
+    { password: new AttemptLimiter(PASSWORD_CHECK_RULES), support: new AttemptLimiter(SUPPORT_RULES) },
+    mailer,
+    logger,
+  );
+  // Sin almacenamiento real todavía (02-MAS, abierto 1): las subidas responden 503.
+  const fileStore = customFileStore ?? new UnavailableFileStore();
+  app.use('/me', meRoutes({ requireAuth, service: meService, sessions, accessLog }));
+  app.use(
+    '/files',
+    fileRoutes(requireAuth, new FilesService(fileStore, repository, meRepository, config.jwt.secret, config.files.uploadPrefix)),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

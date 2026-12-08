@@ -54,6 +54,9 @@ export const RESET_EMAIL_RULES: LimiterRules = { max: 3, windowMs: 60 * 60 * 100
 // Clave actual: una sesión robada no debe poder probar claves sin freno.
 export const PASSWORD_CHECK_RULES: LimiterRules = { max: 5, windowMs: 15 * 60 * 1000 };
 
+// Soporte (02-MAS, 3.6): cada mensaje es un correo, así que se cuentan todos.
+export const SUPPORT_RULES: LimiterRules = { max: 5, windowMs: 60 * 60 * 1000 };
+
 export const REGISTER_RULES: LimiterRules = { max: 10, windowMs: 60 * 60 * 1000 };
 
 // Reenvío del código de correo: 10 por hora por IP (01-ACCESO, 3.4). Los límites por usuario viven en la base.

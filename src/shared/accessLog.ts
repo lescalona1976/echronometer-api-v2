@@ -5,6 +5,8 @@ import type { Db } from '../core/db.js';
 import type { GeoLocation } from './geoLocation.js';
 
 const RECENT_LIMIT = 20;
+// «Tus accesos» muestra los últimos 30 días (02-MAS, 3.4).
+const RECENT_DAYS = 30;
 
 export type AccessRecord = {
   registerDate: string;
@@ -79,8 +81,10 @@ export class AccessLog {
   async recent(idUser: string): Promise<AccessRecord[]> {
     const [rows] = await this.db.query<RowDataPacket[]>({
       sql: `SELECT registerDate, deviceId, city, regionName, country, isp
-              FROM accesslog WHERE idUser = ? ORDER BY registerDate DESC LIMIT ?`,
-      values: [idUser, RECENT_LIMIT],
+              FROM accesslog
+             WHERE idUser = ? AND registerDate >= NOW() - INTERVAL ? DAY
+             ORDER BY registerDate DESC LIMIT ?`,
+      values: [idUser, RECENT_DAYS, RECENT_LIMIT],
       dateStrings: true,
     });
     return rows as unknown as AccessRecord[];

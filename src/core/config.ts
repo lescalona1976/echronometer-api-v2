@@ -34,6 +34,10 @@ const envSchema = z.object({
   MAIL_FROM: z.string().default(''),
   // Copia oculta de cada bienvenida (decisión de Luis, 7-Dic, punto 2): la lista vive aquí, nunca en el código.
   ADMIN_SIGNUP_BCC: z.string().default(''),
+  // Copia oculta de cada mensaje de soporte (02-MAS, 3.6). Igual que la de arriba: nunca en el código.
+  SUPPORT_BCC: z.string().default(''),
+  // Dónde irían las fotos dentro del bucket (02-MAS, 3.7, abierto 1). Sin almacenamiento real todavía.
+  UPLOAD_PREFIX: z.string().regex(/^([a-z0-9-]+\/)*$/).default('app/'),
 });
 
 export type Config = {
@@ -54,9 +58,11 @@ export type Config = {
     password: string;
     from: string;
     signupBcc: string;
+    supportBcc: string;
     // Fuera de producción el código se anota en el log, para poder probar sin buzón.
     logCodes: boolean;
   };
+  files: { uploadPrefix: string };
 };
 
 // Falla al arrancar si algo falta o está mal: un API mal configurado no debe levantar.
@@ -111,7 +117,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       password: env.SMTP_PASSWORD,
       from: env.MAIL_FROM,
       signupBcc: env.ADMIN_SIGNUP_BCC,
+      supportBcc: env.SUPPORT_BCC,
       logCodes: env.NODE_ENV !== 'production',
     },
+    files: { uploadPrefix: env.UPLOAD_PREFIX },
   };
 }

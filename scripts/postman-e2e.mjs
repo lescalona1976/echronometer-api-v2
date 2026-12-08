@@ -67,10 +67,12 @@ try {
     if (pre) runScript(pre);
     const url = fill(item.request.url);
     const payload = item.request.body ? fill(item.request.body.raw) : undefined;
-    if (`${url}${payload ?? ''}`.includes('{{')) throw new Error(`${item.name}: variable sin valor`);
+    // Las cabeceras también llevan variables: el token de «Más» (02-MAS).
+    const headers = Object.fromEntries((item.request.header ?? []).map((h) => [h.key, fill(h.value)]));
+    if (`${url}${payload ?? ''}${Object.values(headers).join('')}`.includes('{{')) throw new Error(`${item.name}: variable sin valor`);
     const res = await fetch(url, {
       method: item.request.method,
-      headers: Object.fromEntries((item.request.header ?? []).map((h) => [h.key, h.value])),
+      headers,
       body: payload,
     });
     const json = (res.headers.get('content-type') ?? '').includes('json') ? await res.json() : null;
