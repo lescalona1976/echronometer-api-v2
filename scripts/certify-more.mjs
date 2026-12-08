@@ -324,6 +324,12 @@ try {
   await link('userhorse', { idUser: idDelete, idHorse: partnerHorse, createdBy: idPartner });
   await link('userhorse', { idUser: idPartner, idHorse: partnerHorse, createdBy: idPartner });
   await link('userhorseworkout', { idUser: idPartner, idHorse: partnerHorse, idWorkout: partnerWorkout });
+  // Las listas `idUserShared` del compañero que lo nombran (decisión 3, Luis 8-Dic): con otro id, solo él, y un id que solo
+  // contiene el suyo como pedazo, que no se toca.
+  const trap = `x${idDelete}`;
+  await link('sharehorse', { idUser: idPartner, idHorse: partnerHorse, idUserShared: `${idPartner},${idDelete}` });
+  await link('sharehorse', { idUser: idPartner, idHorse: partnerHorse, idUserShared: trap });
+  await link('shareworkout', { idUser: idPartner, idWorkout: partnerWorkout, idUserShared: idDelete });
   // Un cronómetro en vivo suyo.
   const stream = randomUUID();
   await db.query("INSERT INTO workoutstream (id, idHorse, createdBy, updatedBy, status, registerDate) VALUES (?, ?, ?, ?, 1, NOW())", [
@@ -391,6 +397,14 @@ try {
   check('3.8 borrar', 'el compañero conserva su lista y sus caballos', '2/2',
     `${await total('SELECT COUNT(*) FROM userhorseworkout WHERE idUser = ?', [idPartner])}/${await total('SELECT COUNT(*) FROM userhorse WHERE idUser = ?', [idPartner])}`);
   check('3.8 borrar', 'el trabajo del compañero se queda', '1', await total('SELECT COUNT(*) FROM workout WHERE id = ?', [partnerWorkout]));
+  const horseLists = await db.query('SELECT idUserShared FROM sharehorse WHERE idUser = ? AND idHorse = ? ORDER BY idUserShared', [idPartner, partnerHorse]);
+  check('3.8 borrar', 'idUserShared de caballos: sale su id y queda el otro; el pedazo no se toca', [idPartner, trap].sort().join(' | '),
+    horseLists[0].map((row) => row.idUserShared).sort().join(' | '));
+  const workoutList = await one('SELECT idUserShared FROM shareworkout WHERE idUser = ? AND idWorkout = ?', [idPartner, partnerWorkout]);
+  check('3.8 borrar', 'idUserShared de trabajos: solo él, queda NULL', 'null', String(workoutList?.idUserShared ?? null));
+  check('3.8 borrar', 'ninguna lista de la base lo nombra', '0',
+    (await total('SELECT COUNT(*) FROM sharehorse WHERE FIND_IN_SET(?, idUserShared) > 0', [idDelete]))
+    + (await total('SELECT COUNT(*) FROM shareworkout WHERE FIND_IN_SET(?, idUserShared) > 0', [idDelete])));
   record('3.8 borrar', 'el token del borrado ya no sirve', '401 SESSION_KICKED', await call('GET', '/me', undefined, deleteToken));
   record('3.8 borrar', 'entrar con la cuenta borrada', '401 INVALID_CREDENTIALS', await login('delete', 'd1'));
 

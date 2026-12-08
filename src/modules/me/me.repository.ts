@@ -162,6 +162,14 @@ export class MeRepository {
     });
   }
 
+  // Su id fuera de una lista `idUserShared` (ids separados por comas, sin espacios: así están todas en la base, 8-Dic; el API 1
+  // recorta espacios al leerla, y aquí también). Lo demás de la lista queda igual. Vacía: null, que el API 1 lee como lista vacía
+  // (`idUserShared ? … : []` en workout y horse.controller). Decisión 3 de 02-MAS, Luis 8-Dic.
+  static withoutUser(list: string, idUser: string): string | null {
+    const rest = list.split(",").filter((part) => part.trim() !== idUser);
+    return rest.length === 0 || rest.every((part) => part === "") ? null : rest.join(",");
+  }
+
   // Borra la cuenta y todo lo suyo sin tocar lo que otros usan (02-MAS, 3.8). Una sola transacción: si algo falla, no se
   // borra nada.
   async deleteAccount(idUser: string, email: string): Promise<DeletedRows> {
@@ -284,6 +292,22 @@ export class MeRepository {
         "UPDATE horse SET updatedBy = createdBy WHERE updatedBy = ?",
         [idUser],
       );
+
+      // Paso 10 b (decisión 3, Luis 8-Dic): su id sale de las listas `idUserShared` de las filas de los demás. Antes quedaba
+      // apuntando a una cuenta que ya no existe. `FIND_IN_SET` busca el id completo, nunca un pedazo de otro.
+      for (const table of ["shareworkout", "sharehorse"] as const) {
+        const [rows] = await connection.query<RowDataPacket[]>(
+          `SELECT id, idUserShared FROM ${table} WHERE FIND_IN_SET(?, idUserShared) > 0`,
+          [idUser],
+        );
+        for (const row of rows) {
+          await run(
+            `${table} (idUserShared)`,
+            `UPDATE ${table} SET idUserShared = ? WHERE id = ?`,
+            [MeRepository.withoutUser(String(row.idUserShared), idUser), row.id],
+          );
+        }
+      }
 
       // Pasos 11 a 14: la cuenta.
       for (const table of ACCOUNT_TABLES) {
