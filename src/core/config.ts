@@ -38,6 +38,8 @@ const envSchema = z.object({
   SUPPORT_BCC: z.string().default(''),
   // Dónde irían las fotos dentro del bucket (02-MAS, 3.7, abierto 1). Sin almacenamiento real todavía.
   UPLOAD_PREFIX: z.string().regex(/^([a-z0-9-]+\/)*$/).default('app/'),
+  // La raíz pública de los enlaces para compartir caballos: `${PUBLIC_BASE_URL}/h/<código>` (03-CABALLOS, 4.10).
+  PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.echronometer.gelfensteinfarm.com/v2'),
 });
 
 export type Config = {
@@ -63,6 +65,7 @@ export type Config = {
     logCodes: boolean;
   };
   files: { uploadPrefix: string };
+  publicBaseUrl: string;
 };
 
 // Falla al arrancar si algo falta o está mal: un API mal configurado no debe levantar.
@@ -121,5 +124,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       logCodes: env.NODE_ENV !== 'production',
     },
     files: { uploadPrefix: env.UPLOAD_PREFIX },
+    // Sin la barra final, para armar `${publicBaseUrl}/h/<código>`.
+    publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ''),
   };
 }

@@ -13,4 +13,5 @@ export const testConfig: Config = {
   geo: { apiKey: null, testIp: null },
   mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: true },
   files: { uploadPrefix: 'app/' },
+  publicBaseUrl: 'https://api.example.invalid/v2',
 };

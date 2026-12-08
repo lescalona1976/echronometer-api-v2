@@ -24,7 +24,15 @@ export type ErrorCode =
   | 'RESEND_DAILY_LIMIT'
   | 'INTERNAL_ERROR'
   | 'MAIL_UNAVAILABLE'
-  | 'STORAGE_UNAVAILABLE';
+  | 'STORAGE_UNAVAILABLE'
+  // Tramo 3, Caballos (03-CABALLOS, sección 4).
+  | 'HORSE_NOT_FOUND'
+  | 'ACCESS_BLOCKED'
+  | 'VERSION_CONFLICT'
+  | 'LAST_OWNER'
+  | 'ACCESS_NOT_FOUND'
+  | 'SHARE_LINK_NOT_FOUND'
+  | 'SHARE_LINK_EXPIRED';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -57,6 +65,16 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   MAIL_UNAVAILABLE: 503,
   // Sin almacenamiento de archivos configurado (02-MAS, 3.7).
   STORAGE_UNAVAILABLE: 503,
+  // El caballo no existe o no tengo acceso: no se distingue, para no revelar caballos ajenos.
+  HORSE_NOT_FOUND: 404,
+  ACCESS_BLOCKED: 403,
+  // Mi `baseVersion` no es la del servidor: `details` trae su copia (`horse` y `access`).
+  VERSION_CONFLICT: 409,
+  // El cambio dejaría el caballo sin Owner.
+  LAST_OWNER: 409,
+  ACCESS_NOT_FOUND: 404,
+  SHARE_LINK_NOT_FOUND: 404,
+  SHARE_LINK_EXPIRED: 410,
 };
 
 export class AppError extends Error {

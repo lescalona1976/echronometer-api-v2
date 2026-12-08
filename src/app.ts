@@ -12,6 +12,9 @@ import { AuthService } from './modules/auth/auth.service.js';
 import { fileRoutes } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
+import { HorsesRepository } from './modules/horses/horses.repository.js';
+import { horseRoutes, shareLinkRoutes, syncRoutes } from './modules/horses/horses.routes.js';
+import { HorsesService } from './modules/horses/horses.service.js';
 import { MeRepository } from './modules/me/me.repository.js';
 import { meRoutes } from './modules/me/me.routes.js';
 import { MeService } from './modules/me/me.service.js';
@@ -105,6 +108,12 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
     '/files',
     fileRoutes(requireAuth, new FilesService(fileStore, repository, meRepository, config.jwt.secret, config.files.uploadPrefix)),
   );
+
+  // Caballos y la base de la sincronización (03-CABALLOS).
+  const horses = { requireAuth, service: new HorsesService(repository, new HorsesRepository(db), config.publicBaseUrl) };
+  app.use('/horses', horseRoutes(horses));
+  app.use('/share-links', shareLinkRoutes(horses));
+  app.use('/sync', syncRoutes(horses));
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

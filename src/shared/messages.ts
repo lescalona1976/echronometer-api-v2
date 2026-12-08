@@ -26,6 +26,16 @@ export const MESSAGES = {
   UPDATE_REQUIRED: 'Please update EquiTime Chronometer from the App Store or Google Play to continue.',
   DEVICE_LIMIT: 'This account has reached its device limit.',
   FORBIDDEN: 'You do not have permission to do this.',
+  // Tramo 3, Caballos (03-CABALLOS).
+  HORSE_NOT_FOUND: 'Horse not found.',
+  ACCESS_BLOCKED: 'Your access to this horse is blocked.',
+  VERSION_CONFLICT: 'This horse was changed on another device.',
+  LAST_OWNER: 'A horse must keep at least one owner.',
+  ACCESS_NOT_FOUND: 'This user has no access to this horse.',
+  SHARE_LINK_NOT_FOUND: 'This share link is not valid.',
+  SHARE_LINK_EXPIRED: 'This share link has expired.',
+  HORSE_NAME_GENDER_REQUIRED: 'Name and gender are required to create a horse.',
+  INVALID_CURSOR: 'The sync cursor is not valid.',
   // El mismo texto que el manejador de rutas desconocidas (errorHandler.ts).
   NOT_FOUND: 'Resource not found',
 } as const;

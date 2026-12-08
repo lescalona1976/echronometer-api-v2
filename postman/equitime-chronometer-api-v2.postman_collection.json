@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Equitime Chronometer API 2.0",
-    "description": "Pruebas locales del API 2.0 contra echronometer_test. Usa el entorno `Equitime Chronometer Local` (puerto 4400) y el túnel (`scripts/tunnel.sh`). Córrela en orden: crea una cuenta nueva `qa-…@example.invalid` en cada corrida, recorre el acceso (0-18) y «Más» (19-34), y al final borra la cuenta. Se publica con `npm run postman:sync` y se prueba de punta a punta con `npm run postman:e2e`.",
+    "description": "Pruebas locales del API 2.0 contra echronometer_test. Usa el entorno `Equitime Chronometer Local` (puerto 4400) y el túnel (`scripts/tunnel.sh`). Córrela en orden: crea una cuenta nueva `qa-…@example.invalid` en cada corrida, recorre el acceso (0-18) y «Más» (19-31), Caballos (32-49), y al final borra la cuenta (50-52). Se publica con `npm run postman:sync` y se prueba de punta a punta con `npm run postman:e2e`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -39,6 +39,14 @@
     },
     {
       "key": "newPassword",
+      "value": ""
+    },
+    {
+      "key": "horseId",
+      "value": ""
+    },
+    {
+      "key": "shareCode",
       "value": ""
     }
   ],
@@ -1050,7 +1058,535 @@
       ]
     },
     {
-      "name": "32. Borrar la cuenta con la clave vieja (401)",
+      "name": "32. Crear un caballo con el id del teléfono (201)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 0,\n  \"name\": \"Postman Horse\",\n  \"gender\": \"filly\",\n  \"color\": \"Bay\",\n  \"dob\": \"2023-03-14\",\n  \"weight\": 480,\n  \"height\": 15.2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// El id nace en el teléfono (03-CABALLOS, 4.2): un UUID nuevo en cada corrida.",
+              "const uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); });",
+              "pm.collectionVariables.set('horseId', uuid);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 201', () => pm.response.to.have.status(201));",
+              "pm.test('queda como Owner, versión 1', () => { const body = pm.response.json(); if (!(body.access.accessType === 'Owner' && body.horse.version === 1 && body.access.isNew === false)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "33. Reintento del alta: no duplica (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 0,\n  \"name\": \"Postman Horse\",\n  \"gender\": \"filly\",\n  \"color\": \"Bay\",\n  \"dob\": \"2023-03-14\",\n  \"weight\": 480,\n  \"height\": 15.2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('sin escribir', () => { const body = pm.response.json(); if (!(body.horse.version === 1)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "34. Editar solo el color (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 1,\n  \"color\": \"Chestnut\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('versión 2 y el nombre igual', () => { const body = pm.response.json(); if (!(body.horse.version === 2 && body.horse.color === 'Chestnut' && body.horse.name === 'Postman Horse')) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "35. Editar con la versión vieja (409)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 1,\n  \"color\": \"Grey\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 409', () => pm.response.to.have.status(409));",
+              "pm.test('código VERSION_CONFLICT', () => { if (pm.response.json().error.code !== 'VERSION_CONFLICT') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });",
+              "pm.test('trae la copia del servidor', () => { const body = pm.response.json(); if (!(body.error.details.horse.version === 2)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "36. Crear sin género (400)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/00000000-0000-4000-8000-000000000001",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 0,\n  \"name\": \"Sin Genero\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('código VALIDATION_FAILED', () => { if (pm.response.json().error.code !== 'VALIDATION_FAILED') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "37. Marcar favorito y visto (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/{{horseId}}/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isFavorite\": true,\n  \"isNew\": false\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('marcado', () => { const body = pm.response.json(); if (!(body.access.isFavorite === true && body.access.isNew === false)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "38. Usuarios del caballo: solo el Owner, sin correos (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/horses/{{horseId}}/users",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('uno, eres tú', () => { const body = pm.response.json(); if (!(body.users.length === 1 && body.users[0].isYou === true && !JSON.stringify(body).includes('@'))) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "39. Cuánto se pierde al borrar (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/horses/{{horseId}}/impact",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('1 usuario, 0 trabajos', () => { const body = pm.response.json(); if (!(body.users === 1 && body.workouts === 0)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "40. Generar un enlace de Guest (201)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/horses/{{horseId}}/share-links",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accessType\": \"Guest\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 201', () => pm.response.to.have.status(201));",
+              "pm.test('código de 22 en la URL', () => { const body = pm.response.json(); if (!(/\\/h\\/[A-Za-z0-9_-]{22}$/.test(body.url) && body.accessType === 'Guest')) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "pm.collectionVariables.set('shareCode', pm.response.json().url.split('/h/')[1]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "41. Vista previa de tu propio enlace (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/share-links/{{shareCode}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('no cambia nada', () => { const body = pm.response.json(); if (!(body.outcome === 'same' && body.myAccess === 'Owner' && body.expired === false)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "42. Aceptar tu propio enlace: no cambia nada (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/share-links/{{shareCode}}/accept",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('sigues Owner', () => { const body = pm.response.json(); if (!(body.outcome === 'same' && body.access.accessType === 'Owner')) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "43. Un enlace que no existe (404)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/share-links/AAAAAAAAAAAAAAAAAAAAAA",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('código SHARE_LINK_NOT_FOUND', () => { if (pm.response.json().error.code !== 'SHARE_LINK_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "44. Cambios para sincronizar (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/sync/changes?limit=200",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('la forma de 4.1', () => { const body = pm.response.json(); if (!(Array.isArray(body.changes) && typeof body.hasMore === 'boolean' && typeof body.serverTime === 'string')) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "// Lo escrito en los últimos 2 segundos sale en la siguiente consulta (margen de 4.1)."
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "45. Cursor mal formado (400)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/sync/changes?cursor=nope",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('código VALIDATION_FAILED', () => { if (pm.response.json().error.code !== 'VALIDATION_FAILED') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "46. Quitar de tu lista siendo el único Owner (409)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/horses/{{horseId}}/me",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 409', () => pm.response.to.have.status(409));",
+              "pm.test('código LAST_OWNER', () => { if (pm.response.json().error.code !== 'LAST_OWNER') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "47. Borrar el caballo para todos (200)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('borrado', () => { const body = pm.response.json(); if (!(body.deleted === true && body.rows.horse === 1)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "48. Borrar otra vez: no es error (200)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('ya no estaba', () => { const body = pm.response.json(); if (!(body.deleted === false)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "49. Editar el caballo borrado (404)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/horses/{{horseId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 2,\n  \"color\": \"Grey\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('código HORSE_NOT_FOUND', () => { if (pm.response.json().error.code !== 'HORSE_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "50. Borrar la cuenta con la clave vieja (401)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/me",
@@ -1083,7 +1619,7 @@
       ]
     },
     {
-      "name": "33. Borrar la cuenta (200)",
+      "name": "51. Borrar la cuenta (200)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/me",
@@ -1117,7 +1653,7 @@
       ]
     },
     {
-      "name": "34. Tu perfil con la cuenta borrada (401)",
+      "name": "52. Tu perfil con la cuenta borrada (401)",
       "request": {
         "method": "GET",
         "url": "{{baseUrl}}/me",
