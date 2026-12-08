@@ -2,13 +2,17 @@
 # Levanta todo para trabajar en local con un solo comando, igual que api_eauction_v2/scripts/dev.sh: el Node del proyecto,
 # el túnel a `echronometer_test` y la API en modo desarrollo (se recarga sola al cambiar el código). El túnel se reabre
 # solo si la red lo corta. Ctrl+C apaga todo.
-# Uso: scripts/dev.sh
+# Uso: scripts/dev.sh          (solo esta Mac: Postman)
+#      scripts/dev.sh --lan    (también el teléfono en la misma wifi: escucha en 0.0.0.0 y muestra la orden de flutter run)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # El Node del proyecto, sin tocar el global (el mismo de scripts/env.sh).
 export PATH="$HOME/Development/node/node-v24.22.2-darwin-arm64/bin:$PATH"
 echo "Node $(node -v)"
+
+LAN=0
+[ "${1:-}" = "--lan" ] && LAN=1
 
 PORT_DB=33306
 PORT_API=$(grep -E '^PORT=' .env | cut -d= -f2-)
@@ -61,6 +65,14 @@ for _ in $(seq 1 30); do
 done
 tunnel_open || { echo "El túnel no respondió a tiempo. Revisa la conexión y la llave SSH (prueba: ssh al droplet)."; exit 1; }
 echo "Túnel a la base: abierto."
+
+if [ "$LAN" = 1 ]; then
+  # Node no pisa una variable ya exportada con la del .env: HOST manda sobre el 127.0.0.1 del archivo.
+  export HOST=0.0.0.0
+  IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+  echo "Modo red local: el teléfono (misma wifi) llega a http://${IP:-<IP de la Mac>}:$PORT_API"
+  echo "  En la app:  fvm flutter run --dart-define=API_BASE_URL=http://${IP:-<IP de la Mac>}:$PORT_API"
+fi
 
 echo "API: arrancando en http://127.0.0.1:$PORT_API con la base echronometer_test (Ctrl+C para apagar todo)…"
 npm run dev
