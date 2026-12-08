@@ -1,0 +1,86 @@
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import type { Logger } from 'pino';
+import type { Config } from './core/config.js';
+import type { Db } from './core/db.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { requestId } from './middleware/requestId.js';
+import { AuthRepository } from './modules/auth/auth.repository.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { AuthService } from './modules/auth/auth.service.js';
+import { healthRoutes } from './modules/health/health.routes.js';
+import { AccessLog } from './shared/accessLog.js';
+import {
+  AttemptLimiter,
+  EMAIL_CODE_IP_RULES,
+  LOGIN_RULES,
+  REGISTER_RULES,
+  RESET_EMAIL_RULES,
+  RESET_IP_RULES,
+} from './shared/attemptLimiter.js';
+import { EmailCodes } from './shared/emailCodes.js';
+import { GeoLocation } from './shared/geoLocation.js';
+import { Mailer } from './shared/mail.js';
+import { PushTokens } from './shared/pushTokens.js';
+import { RefreshTokens } from './shared/refreshTokens.js';
+import { Sessions } from './shared/sessions.js';
+import { Tokens } from './shared/tokens.js';
+import { VersionPolicy } from './shared/versionPolicy.js';
+
+// El código de 6 cifras viaja en la respuesta (`devCode`) solo fuera de producción (Luis, 7-Dic-2026).
+export function exposesDevCode(env: Config['env']): boolean {
+  return env !== 'production';
+}
+
+// `mailer` se inyecta en las pruebas para ver qué se habría enviado.
+export type AppDependencies = { logger: Logger; db: Db; config: Config; mailer?: Mailer };
+
+export function createApp({ logger, db, config, mailer: customMailer }: AppDependencies): Express {
+  const app = express();
+
+  app.disable('x-powered-by');
+  // Solo nginx, en el mismo servidor, puede indicar la IP real del cliente.
+  app.set('trust proxy', 'loopback');
+  app.use(requestId);
+  app.use(helmet());
+  // Los archivos no pasarán por aquí: irán directo a Spaces.
+  app.use(express.json({ limit: '1mb' }));
+
+  const mailer = customMailer ?? new Mailer(config.mail, logger);
+  const repository = new AuthRepository(db);
+  const sessions = new Sessions(db, logger);
+  const tokens = new Tokens(config.jwt.secret, config.jwt.ttlSeconds);
+  const refreshTokens = new RefreshTokens(db, config.jwt.refreshTtlDays);
+  const pushTokens = new PushTokens(db);
+
+  const authService = new AuthService(
+    repository,
+    new VersionPolicy(db, logger),
+    sessions,
+    tokens,
+    refreshTokens,
+    new EmailCodes(db, config.emailCodeSecret),
+    {
+      login: new AttemptLimiter(LOGIN_RULES),
+      register: new AttemptLimiter(REGISTER_RULES),
+      resetIp: new AttemptLimiter(RESET_IP_RULES),
+      resetEmail: new AttemptLimiter(RESET_EMAIL_RULES),
+      emailCodeIp: new AttemptLimiter(EMAIL_CODE_IP_RULES),
+    },
+    mailer,
+    pushTokens,
+    logger,
+    exposesDevCode(config.env),
+  );
+  const accessLog = new AccessLog(db, new GeoLocation(config.geo.apiKey, logger), logger, config.accessLogEnabled, config.geo.testIp);
+
+  // nginx recibe `/v2/...` y lo entrega sin ese prefijo, como en eAuction 2.0.
+  app.use('/health', healthRoutes);
+  app.use('/auth', authRoutes({ service: authService, repository, accessLog, mailer, logger }));
+  // Las rutas con sesión llegan en los tramos siguientes, detrás de `authenticate(tokens, sessions, logger)`.
+
+  app.use(notFoundHandler);
+  app.use(errorHandler(logger));
+
+  return app;
+}

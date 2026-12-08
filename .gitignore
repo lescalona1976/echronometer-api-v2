@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.jks
+
+# Respaldos locales: se quedan en esta máquina
+/backups/*
+!/backups/.gitkeep

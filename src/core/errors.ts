@@ -1,0 +1,71 @@
+// Un solo tipo de error conocido. La app decide por `code`, nunca por el texto.
+// Cada tramo agrega sus códigos cuando llega, en inglés y en mayúsculas.
+export type ErrorCode =
+  | 'VALIDATION_FAILED'
+  | 'INVALID_CREDENTIALS'
+  | 'INVALID_REFRESH_TOKEN'
+  | 'SESSION_KICKED'
+  | 'UNAUTHORIZED'
+  | 'TOKEN_EXPIRED'
+  | 'ACCOUNT_DISABLED'
+  | 'EMAIL_NOT_VERIFIED'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'EMAIL_NOT_FOUND'
+  | 'INVALID_CODE'
+  | 'SAME_EMAIL'
+  | 'DEVICE_LIMIT'
+  | 'EMAIL_ALREADY_USED'
+  | 'EMAIL_ALREADY_VERIFIED'
+  | 'CODE_EXPIRED'
+  | 'UPDATE_REQUIRED'
+  | 'TOO_MANY_ATTEMPTS'
+  | 'RESEND_TOO_SOON'
+  | 'RESEND_DAILY_LIMIT'
+  | 'INTERNAL_ERROR'
+  | 'MAIL_UNAVAILABLE';
+
+const STATUS_BY_CODE: Record<ErrorCode, number> = {
+  VALIDATION_FAILED: 400,
+  INVALID_CREDENTIALS: 401,
+  INVALID_REFRESH_TOKEN: 401,
+  SESSION_KICKED: 401,
+  UNAUTHORIZED: 401,
+  TOKEN_EXPIRED: 401,
+  ACCOUNT_DISABLED: 403,
+  // Clave correcta, correo sin verificar: la app abre «Verifica tu correo» (01-ACCESO, 3.1 paso 6).
+  EMAIL_NOT_VERIFIED: 403,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  EMAIL_NOT_FOUND: 404,
+  // Código equivocado: `details.attemptsLeft` dice cuántos quedan.
+  INVALID_CODE: 400,
+  SAME_EMAIL: 400,
+  DEVICE_LIMIT: 409,
+  EMAIL_ALREADY_USED: 409,
+  EMAIL_ALREADY_VERIFIED: 409,
+  // El código no existe o pasó de 15 minutos: hay que pedir otro.
+  CODE_EXPIRED: 410,
+  // La app es más vieja que el mínimo de la política de versión.
+  UPDATE_REQUIRED: 426,
+  TOO_MANY_ATTEMPTS: 429,
+  // Reenvío antes de 2 minutos: `details.retryAfterSeconds`.
+  RESEND_TOO_SOON: 429,
+  RESEND_DAILY_LIMIT: 429,
+  INTERNAL_ERROR: 500,
+  MAIL_UNAVAILABLE: 503,
+};
+
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+  readonly details?: unknown;
+
+  constructor(code: ErrorCode, message: string, details?: unknown) {
+    super(message);
+    this.name = 'AppError';
+    this.code = code;
+    this.status = STATUS_BY_CODE[code];
+    this.details = details;
+  }
+}

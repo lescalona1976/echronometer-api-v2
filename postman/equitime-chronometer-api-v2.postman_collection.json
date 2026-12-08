@@ -1,0 +1,613 @@
+{
+  "info": {
+    "name": "Equitime Chronometer API 2.0",
+    "description": "Pruebas locales del API 2.0 contra echronometer_test. Usa el entorno `Equitime Chronometer Local` (puerto 4400) y el túnel (`scripts/tunnel.sh`). Córrela en orden: crea una cuenta nueva `qa-…@example.invalid` en cada corrida. Se publica con `npm run postman:sync` y se prueba de punta a punta con `npm run postman:e2e`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "email",
+      "value": ""
+    },
+    {
+      "key": "devCode",
+      "value": ""
+    },
+    {
+      "key": "wrongCode",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "deviceId2",
+      "value": "postman-device-2"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Salud del servicio (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Crear cuenta (201)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Qa\",\n  \"lastName\": \"Postman\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"phoneNumber\": \"\",\n  \"language\": \"es\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "Crea la cuenta sin abrir sesión y manda el código de 6 cifras. Fuera de producción el código viene en `devCode`."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Cada corrida usa una cuenta nueva en echronometer_test, con un dominio que no existe (no sale ningún correo).",
+              "pm.collectionVariables.set('email', `qa-${Date.now()}@example.invalid`);",
+              "pm.collectionVariables.set('devCode', '');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 201', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "const code = body.devCode ?? body.error?.details?.devCode;",
+              "if (code) pm.collectionVariables.set('devCode', code);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Login sin verificar el correo (403)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "403 EMAIL_NOT_VERIFIED: la app abre «Verifica tu correo». Si manda un código nuevo, viene en details.devCode."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 403', () => pm.response.to.have.status(403));",
+              "const body = pm.response.json();",
+              "const code = body.devCode ?? body.error?.details?.devCode;",
+              "if (code) pm.collectionVariables.set('devCode', code);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Reenviar el código antes de 2 minutos (429)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/email/code",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"language\": \"es\"\n}"
+        },
+        "description": "429 RESEND_TOO_SOON con retryAfterSeconds. Pasados 2 minutos responde 200 y trae un devCode nuevo."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 429', () => pm.response.to.have.status(429));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Verificar con un código incorrecto (400)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/email/verify",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{wrongCode}}\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "400 INVALID_CODE con attemptsLeft. Al quinto fallo el código muere (429)."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('wrongCode', pm.collectionVariables.get('devCode') === '000000' ? '111111' : '000000');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Verificar con el código correcto (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/email/verify",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{devCode}}\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "Verifica y entra en un solo paso: devuelve token y refreshToken."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('token', body.token);",
+              "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Login correcto (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('token', body.token);",
+              "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Clave incorrecta (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"Clave-Incorrecta-1\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Login desde otro teléfono: ranura llena (409)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"{{deviceId2}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"Pixel 9\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "409 DEVICE_LIMIT con la lista de aparatos: la app muestra la hoja para liberar uno."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Renovar la sesión (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/refresh",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\",\n  \"platform\": \"ios\",\n  \"appVersion\": \"2.5.0+250\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('token', body.token);",
+              "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Liberar el primer teléfono con correo y clave (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/devices/release",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"releaseDeviceId\": \"{{deviceId}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Renovar con la sesión liberada (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/refresh",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\",\n  \"platform\": \"ios\",\n  \"appVersion\": \"2.5.0+250\"\n}"
+        },
+        "description": "El teléfono liberado ya no puede renovar: 401."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 401', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Login desde el otro teléfono (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"{{deviceId2}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"Pixel 9\",\n  \"appVersion\": \"2.5.0+250\",\n  \"osVersion\": \"iOS 26\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const body = pm.response.json();",
+              "  pm.collectionVariables.set('token', body.token);",
+              "  pm.collectionVariables.set('refreshToken', body.refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Cambiar el correo de una cuenta ya verificada (409)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/email/change",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"newEmail\": \"otro-{{email}}\",\n  \"language\": \"es\"\n}"
+        },
+        "description": "Solo para cuentas sin verificar. Las verificadas cambian el correo desde Perfil, con sesión."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 409', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Clave olvidada (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/password/forgot",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"language\": \"es\"\n}"
+        },
+        "description": "Manda una clave temporal de 24 h. La clave real sigue sirviendo hasta que se usa la temporal."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Clave olvidada de un correo que no existe (404)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/password/forgot",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"nadie-{{email}}\",\n  \"language\": \"es\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. Login con una app vieja (426)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"deviceId\": \"{{deviceId}}\",\n  \"platform\": \"ios\",\n  \"deviceBrand\": \"Apple\",\n  \"deviceModel\": \"iPhone 15\",\n  \"appVersion\": \"2.3.1+152\",\n  \"osVersion\": \"iOS 26\"\n}"
+        },
+        "description": "426 UPDATE_REQUIRED con minBuild: la app pide actualizar."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 426', () => pm.response.to.have.status(426));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Cerrar sesión (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/logout",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Cerrar sesión otra vez: no es error (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/logout",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
