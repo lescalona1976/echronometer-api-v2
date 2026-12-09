@@ -371,6 +371,24 @@ try {
   await settle();
   check('3 ventana', 'Guest → Owner: le llega el trabajo de hace 20 días', 'true', workoutIds((await syncAll(G.token, cursorG)).changes).has(W6));
 
+  // Lo que preguntó Luis (8-Dic): el trabajo nuevo de un caballo compartido les llega a los demás en su próxima bajada, solo lo
+  // nuevo; y a quien se le comparte el caballo después le bajan el caballo y los trabajos que ya tenía, con su cursor avanzado.
+  const WX = wid();
+  record('3 sincronía', 'X, sin acceso al caballo, crea uno sin caballo (su cursor avanza)', '201', await call('PUT', `/workouts/${WX}`, { baseVersion: 0, date: await daysAgo(1), laps: LAPS }, X.token));
+  await settle();
+  const before = { O: (await syncAll(O.token)).cursor, T2: (await syncAll(T2.token)).cursor, X: (await syncAll(X.token)).cursor };
+  check('3 sincronía', 'el cursor de X ya no está vacío', 'true', String(Boolean(before.X)));
+  const W8 = wid();
+  record('3 sincronía', 'el Trainer crea un trabajo de ayer en el caballo compartido', '201', await call('PUT', `/workouts/${W8}`, await NEW(1), T.token));
+  await settle();
+  const nextO = workoutIds((await syncAll(O.token, before.O)).changes);
+  const nextT2 = workoutIds((await syncAll(T2.token, before.T2)).changes);
+  check('3 sincronía', 'al Owner y al otro Trainer les llega en la próxima bajada, y nada viejo', 'true true false', `${nextO.has(W8)} ${nextT2.has(W8)} ${nextO.has(W6)}`);
+  await grant(X.id, H, 'Trainer', 0);
+  await settle();
+  const xChanges = (await syncAll(X.token, before.X)).changes;
+  check('3 sincronía', 'compartido después: a X le bajan el caballo, el trabajo viejo y el nuevo', 'true true true', `${xChanges.some((change) => change.kind === 'horse' && change.id === H)} ${workoutIds(xChanges).has(W6)} ${workoutIds(xChanges).has(W8)}`);
+
   // Tiempos, mediana de 5, con las mismas operaciones que la línea de base del API 1 (compare-v1/workouts.mjs).
   const timed = async (fn) => { const ms = []; for (let i = 0; i < 5; i++) ms.push((await fn(i)).ms); return Math.round(median(ms)); };
   info('tiempos', 'crear con 3 lapsos (PUT /workouts/:id)', `${await timed(async () => call('PUT', `/workouts/${wid()}`, await NEW(3), O.token))} ms`);
