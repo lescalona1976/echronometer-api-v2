@@ -16,4 +16,5 @@ export const testConfig: Config = {
   files: { uploadPrefix: 'app/' },
   spaces: { key: '', secret: '', bucket: 'bucket', endpoint: 'https://region.example.invalid', deleteEnabled: false, publicOrigin: 'https://bucket.region.example.invalid' },
   publicBaseUrl: 'https://api.example.invalid/v2',
+  helpVideosBaseUrl: 'https://api.example.invalid/assets/help/videos',
 };

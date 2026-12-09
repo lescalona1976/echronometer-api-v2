@@ -11,6 +11,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { fileRoutes, horseFileRoutes, workoutFileRoutes } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
+import { helpRoutes } from './modules/help/help.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { HorsesRepository } from './modules/horses/horses.repository.js';
 import { horseRoutes, shareLinkRoutes, syncRoutes } from './modules/horses/horses.routes.js';
@@ -94,6 +95,8 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
 
   // nginx recibe `/v2/...` y lo entrega sin ese prefijo, como en eAuction 2.0.
   app.use('/health', healthRoutes);
+  // La ayuda «?» de cada pantalla, pública como en el API 1 (06-AYUDA, 9-Dic-2026).
+  app.use('/help', helpRoutes(db, config.helpVideosBaseUrl));
   app.use('/auth', authRoutes({ service: authService, repository, accessLog, mailer, logger }));
 
   // Las rutas con sesión (02-MAS en adelante).

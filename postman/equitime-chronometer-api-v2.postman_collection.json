@@ -82,6 +82,28 @@
       ]
     },
     {
+      "name": "0.1 La ayuda de cada pantalla, sin sesión (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/help"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('dice dónde están los videos', () => { if (!/\\/assets\\/help\\/videos$/.test(body.videoBaseUrl)) throw new Error(body.videoBaseUrl); });",
+              "pm.test('15 ayudas: sin la fila 12, repetida de la 11', () => { if (body.help.length !== 15 || body.help.some((h) => h.id === 12)) throw new Error(body.help.map((h) => h.id).join(',')); });",
+              "pm.test('la de Inicia sesión (id 0) sí sale', () => { if (!body.help.some((h) => h.id === 0)) throw new Error('falta el id 0'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "1. Crear cuenta (201)",
       "request": {
         "method": "POST",
