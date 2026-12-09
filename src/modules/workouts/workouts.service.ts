@@ -51,7 +51,8 @@ export class WorkoutsService implements ChangeSource {
     return (this.options.newId ?? randomUUID)();
   }
 
-  // 4.2: crear o editar, idempotente, con `baseVersion`. Los lapsos, una sola vez; el caballo, solo a uno sin caballo.
+  // 4.2: crear o editar, idempotente, con `baseVersion`. Los lapsos, una sola vez. El caballo se asigna o se cambia por otro
+  // (4.2b), nunca se quita.
   async putWorkout(idUser: string, idWorkout: string, input: PutWorkoutInput): Promise<Result<unknown>> {
     const first = await this.start(idUser, idWorkout);
     const { baseVersion, idHorse, laps, ...rest } = input;
@@ -97,9 +98,11 @@ export class WorkoutsService implements ChangeSource {
 
       const write: WorkoutWrite = { fields };
       if (targetHorse !== currentHorse) {
-        if (!context.horseless) throw new AppError('HORSE_LOCKED', MESSAGES.HORSE_LOCKED);
+        // Dejarlo sin caballo no se permite (doc 01, 9-Dic): solo asignar o pasar a otro.
+        if (targetHorse === '') throw new AppError('HORSE_LOCKED', MESSAGES.HORSE_LOCKED);
         await this.requireCreateIn(idUser, targetHorse, 'HORSE_NOT_FOUND');
         write.idHorse = targetHorse;
+        if (!context.horseless) write.fromHorse = currentHorse;
       }
       if (laps !== undefined && !lapsSame) {
         if (context.laps.length > 0) throw new AppError('LAPS_LOCKED', MESSAGES.LAPS_LOCKED);
@@ -120,6 +123,18 @@ export class WorkoutsService implements ChangeSource {
     }
     // Las dos vueltas fallaron: el id de un lapso ya era de otra fila.
     throw new AppError('INTERNAL_ERROR', 'The workout could not be saved.');
+  }
+
+  // 4.2b, antes de confirmar: quién deja de verlo si pasa a `idHorse`. Con el mismo permiso que la escritura; no escribe. Los nombres
+  // solo van al Owner del caballo de hoy, el único que ve su lista de usuarios (03, 4.7); a los demás, cuántos son.
+  async horseChange(idUser: string, idWorkout: string, idHorse: string) {
+    const context = await this.start(idUser, idWorkout);
+    if (!context) throw new AppError('WORKOUT_NOT_FOUND', MESSAGES.WORKOUT_NOT_FOUND);
+    this.requireEditor(context, idUser);
+    await this.requireCreateIn(idUser, idHorse, 'HORSE_NOT_FOUND');
+    const owner = !context.horseless && context.accessType === 'Owner';
+    const losing = context.horseless || context.workout.idHorse === idHorse ? [] : await this.store.losingViewers(idWorkout, context.workout.idHorse, idHorse);
+    return { losing: { count: losing.length, users: owner ? losing : null } };
   }
 
   // 4.3: favorito y «Nuevo». Lo mismo dos veces no escribe.

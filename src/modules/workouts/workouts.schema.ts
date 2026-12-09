@@ -38,6 +38,10 @@ const flag = z.union([z.literal(0), z.literal(1)]);
 
 export const workoutParamsSchema = z.object({ id }).strict();
 
+// 4.2b: el caballo al que se pasaría el trabajo.
+export const horseChangeQuerySchema = z.object({ idHorse: id }).strict();
+export type HorseChangeQuery = z.infer<typeof horseChangeQuerySchema>;
+
 export const putWorkoutSchema = z
   .object({
     baseVersion: z.number().int().min(0),

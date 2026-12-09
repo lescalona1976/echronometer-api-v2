@@ -280,6 +280,74 @@ try {
   await call('PUT', `/workouts/${W5}`, await NEW(1, { idHorse: null }), B.token);
   record('4.2 asignar', 'el bloqueado asigna el caballo (el API 1 lo dejaba)', '403 ACCESS_BLOCKED', await call('PUT', `/workouts/${W5}`, { baseVersion: await cur(W5), idHorse: H }, B.token));
 
+  // 4.2b Cambiar el caballo (Luis, 9-Dic). H2 del Owner con el Trainer; H3 y H4 de otro dueño, con el Trainer de Guest y bloqueado.
+  const O2 = await signedIn('owner2');
+  const H2 = randomUUID(), H3 = randomUUID(), H4 = randomUUID();
+  mine.horses.push(H2, H3, H4);
+  record('4.2b cambiar', 'el Owner crea un segundo caballo', '201', await call('PUT', `/horses/${H2}`, { baseVersion: 0, name: `Cert ${run} dos`, gender: 'colt' }, O.token));
+  record('4.2b cambiar', 'otro dueño crea dos caballos', '201 201', { status: `${(await call('PUT', `/horses/${H3}`, { baseVersion: 0, name: `Cert ${run} tres`, gender: 'colt' }, O2.token)).status} ${(await call('PUT', `/horses/${H4}`, { baseVersion: 0, name: `Cert ${run} cuatro`, gender: 'colt' }, O2.token)).status}`, body: {} });
+  await grant(T.id, H2, 'Trainer', 60);
+  await grant(T.id, H3, 'Guest', 60);
+  await grant(T.id, H4, 'Blocked', 60, 10);
+  const WC = wid();
+  record('4.2b cambiar', 'el Trainer crea uno de ayer en el primer caballo', '201', await call('PUT', `/workouts/${WC}`, await NEW(1), T.token));
+  const labels = async (sql, values) => (await db.query(sql, values))[0].map((row) => label.get(row.idUser) ?? '?').sort().join(',');
+  // El bloqueado también recibe su marca, como en el reparto de 4.2 crear.
+  check('4.2b cambiar', 'antes: marcas de los 5 usuarios del primer caballo', 'B,G,O,T,T2', await labels('SELECT DISTINCT idUser FROM userhorseworkout WHERE idWorkout = ? AND idHorse = ?', [WC, H]));
+
+  // La vista previa: quién deja de verlo.
+  const preview = (token, idHorse = H2, id = WC) => call('GET', `/workouts/${id}/horse-change${idHorse ? `?idHorse=${idHorse}` : ''}`, undefined, token);
+  const pO = record('4.2b vista previa', 'el Owner del caballo actual', '200', await preview(O.token));
+  check('4.2b vista previa', 'cuántos y con nombre', '2 guest,trainer2', `${pO.body.losing?.count} ${(pO.body.losing?.users ?? []).map((user) => user.firstName).join(',')}`);
+  info('4.2b vista previa', 'tiempo de la vista previa', `${Math.round(pO.ms)} ms`);
+  const pT = record('4.2b vista previa', 'el Trainer, creador del trabajo', '200', await preview(T.token));
+  check('4.2b vista previa', 'el Trainer ve cuántos, sin nombres', '2 null', `${pT.body.losing?.count} ${pT.body.losing?.users}`);
+  check('4.2b vista previa', 'al mismo caballo: nadie', 0, (await preview(O.token, H)).body.losing?.count);
+  record('4.2b vista previa', 'el Guest', '403 FORBIDDEN', await preview(G.token));
+  record('4.2b vista previa', 'otro Trainer, que no es el creador', '403 FORBIDDEN', await preview(T2.token));
+  record('4.2b vista previa', 'a un caballo donde el Owner no tiene acceso', '404 HORSE_NOT_FOUND', await preview(O.token, H3));
+  record('4.2b vista previa', 'a un caballo donde el Trainer es Guest', '403 FORBIDDEN', await preview(T.token, H3));
+  record('4.2b vista previa', 'a un caballo donde el Trainer está bloqueado', '403 ACCESS_BLOCKED', await preview(T.token, H4));
+  record('4.2b vista previa', 'sin idHorse', '400 VALIDATION_FAILED', await preview(O.token, null));
+  record('4.2b vista previa', 'un trabajo que no existe', '404 WORKOUT_NOT_FOUND', await preview(O.token, H2, randomUUID()));
+
+  // Los rechazos del cambio no tocan nada.
+  const versionWC = await cur(WC);
+  record('4.2b cambiar', 'el Trainer a un caballo donde es Guest', '403 FORBIDDEN', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: H3 }, T.token));
+  record('4.2b cambiar', 'el Trainer a un caballo donde está bloqueado', '403 ACCESS_BLOCKED', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: H4 }, T.token));
+  record('4.2b cambiar', 'a un caballo que no existe', '404 HORSE_NOT_FOUND', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: randomUUID() }, T.token));
+  record('4.2b cambiar', 'el Owner a un caballo donde no tiene acceso', '404 HORSE_NOT_FOUND', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: H3 }, O.token));
+  record('4.2b cambiar', 'otro Trainer, que no es el creador', '403 FORBIDDEN', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: H2 }, T2.token));
+  record('4.2b cambiar', 'quitarle el caballo', '409 HORSE_LOCKED', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: null }, T.token));
+  check('4.2b cambiar', 'tras los rechazos: misma versión, mismo caballo, ninguna baja', `${versionWC} ${H} 0`,
+    `${await cur(WC)} ${(await one('SELECT idHorse FROM workout WHERE id = ?', [WC])).idHorse} ${await total("SELECT COUNT(*) FROM sync_tombstone WHERE entity = 'workout' AND entityId = ?", [WC])}`);
+
+  // El cambio.
+  await settle();
+  const cursorsC = {};
+  for (const [name, user] of Object.entries({ O, T, T2, G })) cursorsC[name] = (await syncAll(user.token)).cursor;
+  const noticesBefore = await noticesOf(WC);
+  const moved = record('4.2b cambiar', 'el Trainer lo pasa al segundo caballo', '200', await call('PUT', `/workouts/${WC}`, { baseVersion: versionWC, idHorse: H2 }, T.token));
+  info('4.2b cambiar', 'tiempo del cambio', `${Math.round(moved.ms)} ms`);
+  check('4.2b cambiar', 'la respuesta y la base traen el nuevo caballo', `${H2} ${H2}`, `${moved.body.workout?.idHorse} ${(await one('SELECT idHorse FROM workout WHERE id = ?', [WC])).idHorse}`);
+  check('4.2b cambiar', 'marcas: solo O y T, ya en el segundo caballo', 'O,T 0', `${await labels('SELECT DISTINCT idUser FROM userhorseworkout WHERE idWorkout = ?', [WC])} ${await total('SELECT COUNT(*) FROM userhorseworkout WHERE idWorkout = ? AND idHorse <> ?', [WC, H2])}`);
+  // Con la 003b, el trigger trg_workout_horse_change anota las suyas: las bajas dobles de 9.3, y una al bloqueado, que no lo tenía.
+  const losers = await labels("SELECT DISTINCT idUser FROM sync_tombstone WHERE entity = 'workout' AND entityId = ?", [WC]);
+  const tombsWC = await total("SELECT COUNT(*) FROM sync_tombstone WHERE entity = 'workout' AND entityId = ?", [WC]);
+  check('4.2b cambiar', 'bajas para quienes dejan de verlo (más el bloqueado, por el trigger)', withTriggers ? 'B,G,T2 5' : 'G,T2 2', `${losers} ${tombsWC}`);
+  check('4.2b cambiar', 'ninguna baja a quien lo sigue viendo', 0, await total("SELECT COUNT(*) FROM sync_tombstone WHERE entity = 'workout' AND entityId = ? AND idUser IN (?)", [WC, [O.id, T.id]]));
+  const sameAgain = record('4.2b cambiar', 'al mismo caballo otra vez', '200', await call('PUT', `/workouts/${WC}`, { baseVersion: await cur(WC), idHorse: H2 }, T.token));
+  check('4.2b cambiar', 'no escribe: misma versión, las mismas bajas', `${moved.body.workout?.version} ${tombsWC}`, `${sameAgain.body.workout?.version} ${await total("SELECT COUNT(*) FROM sync_tombstone WHERE entity = 'workout' AND entityId = ?", [WC])}`);
+  await settle();
+  check('4.2b cambiar', 'no avisa a nadie (decisión del 9-Dic)', noticesBefore, await noticesOf(WC));
+  const afterC = {};
+  for (const [name, user] of Object.entries({ O, T, T2, G })) afterC[name] = (await syncAll(user.token, cursorsC[name])).changes;
+  const seenAs = (changes) => `${changes.find((change) => change.kind === 'workout' && change.id === WC)?.workout?.idHorse ?? '-'} ${changes.find((change) => change.kind === 'removed' && change.idWorkout === WC)?.reason ?? '-'}`;
+  check('4.2b sincronía', 'al Owner y al Trainer les llega con el nuevo caballo, sin baja', `${H2} - ${H2} -`, `${seenAs(afterC.O)} ${seenAs(afterC.T)}`);
+  check('4.2b sincronía', 'al otro Trainer y al Guest les llega la baja, sin el trabajo', '- workout - workout', `${seenAs(afterC.T2)} ${seenAs(afterC.G)}`);
+  record('4.2b sincronía', 'el que lo perdió ya no lo marca', '404 WORKOUT_NOT_FOUND', await call('PUT', `/workouts/${WC}/me`, { isFavorite: true }, T2.token));
+  check('4.2b vista previa', 'devolverlo al primero: nadie lo pierde', 0, (await preview(T.token, H)).body.losing?.count);
+
   // 4.3 Marcas.
   const fav = record('4.3 marcas', 'el Guest marca favorito', '200', await call('PUT', `/workouts/${W2}/me`, { isFavorite: true }, G.token));
   check('4.3 marcas', 'la respuesta y la base', 'true 1', `${fav.body.me?.isFavorite} ${await total('SELECT MAX(isFavorite) FROM userhorseworkout WHERE idWorkout = ? AND idUser = ?', [W2, G.id])}`);

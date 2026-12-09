@@ -89,7 +89,11 @@ export type WorkoutFields = Partial<Record<WorkoutField, unknown>>;
 
 // Lo que el repositorio escribe al crear o editar: los campos, los lapsos en el formato de la 2.3.1 y `workoutTime`.
 export type LapInsert = { id: string; lap: string; time: string; total: string };
-export type WorkoutWrite = { fields: WorkoutFields; idHorse?: string; laps?: LapInsert[]; workoutTime?: string };
+// `fromHorse`: el caballo de antes, cuando el trabajo cambia de un caballo a otro (4.2b).
+export type WorkoutWrite = { fields: WorkoutFields; idHorse?: string; fromHorse?: string; laps?: LapInsert[]; workoutTime?: string };
+
+// 4.2b: quien deja de ver un trabajo al pasarlo a otro caballo, con su cuenta activa.
+export type LosingViewer = { idUser: string; firstName: string; lastName: string };
 
 export type SyncKind = 'comment' | 'removed' | 'workout';
 export type WorkoutChangeRow = {
@@ -116,6 +120,8 @@ export interface WorkoutsStore {
   // Solo si la versión sigue siendo `baseVersion`; false si alguien escribió antes.
   updateWorkout(idUser: string, idWorkout: string, baseVersion: number, write: WorkoutWrite): Promise<boolean>;
   setMarks(idUser: string, idWorkout: string, marks: { isFavorite?: boolean; isNew?: boolean }): Promise<void>;
+  // 4.2b: los usuarios de `fromHorse` que hoy ven el trabajo y con `toHorse` ya no, con la cuenta activa.
+  losingViewers(idWorkout: string, fromHorse: string, toHorse: string): Promise<LosingViewer[]>;
   // 4.6: igual que la foto del caballo, sobre `workout.media`.
   updateMedia(idUser: string, idWorkout: string, update: MediaUpdate): Promise<boolean>;
   findComment(idWorkout: string, idUser: string): Promise<CommentRecord | null>;

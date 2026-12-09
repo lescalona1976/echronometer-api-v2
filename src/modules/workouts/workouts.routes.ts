@@ -3,12 +3,14 @@ import { validate } from '../../middleware/validate.js';
 import type { TokenClaims } from '../../shared/tokens.js';
 import {
   commentSchema,
+  horseChangeQuerySchema,
   putWorkoutSchema,
   shareCodeParamsSchema,
   shareLinkSchema,
   workoutMarksSchema,
   workoutParamsSchema,
   type CommentInput,
+  type HorseChangeQuery,
   type PutWorkoutInput,
   type ShareLinkInput,
   type WorkoutMarksInput,
@@ -29,6 +31,11 @@ export function workoutRoutes({ requireAuth, service }: WorkoutRouteDependencies
   router.put('/:id', validate(workoutParamsSchema, 'params'), validate(putWorkoutSchema), async (_req, res) => {
     const result = await service.putWorkout(me(res.locals), workoutId(res.locals), res.locals.body as PutWorkoutInput);
     res.status(result.status).json(result.body);
+  });
+
+  // 4.2b: quién deja de verlo si cambia de caballo, antes de confirmar.
+  router.get('/:id/horse-change', validate(workoutParamsSchema, 'params'), validate(horseChangeQuerySchema, 'query'), async (_req, res) => {
+    res.json(await service.horseChange(me(res.locals), workoutId(res.locals), (res.locals.query as HorseChangeQuery).idHorse));
   });
 
   router.put('/:id/me', validate(workoutParamsSchema, 'params'), validate(workoutMarksSchema), async (_req, res) => {

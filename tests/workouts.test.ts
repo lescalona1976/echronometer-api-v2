@@ -25,7 +25,7 @@ import {
   type WorkoutsStore,
   type WorkoutWrite,
 } from '../src/modules/workouts/workouts.model.js';
-import { putWorkoutSchema } from '../src/modules/workouts/workouts.schema.js';
+import { horseChangeQuerySchema, putWorkoutSchema } from '../src/modules/workouts/workouts.schema.js';
 import { WorkoutsService } from '../src/modules/workouts/workouts.service.js';
 import { mergeSorted } from '../src/shared/syncSources.js';
 import { fcmMessage, isFid } from '../src/shared/push.js';
@@ -192,10 +192,21 @@ class FakeStore implements WorkoutsStore {
   async updateWorkout(idUser: string, idWorkout: string, baseVersion: number, write: WorkoutWrite) {
     const found = this.workouts.get(idWorkout);
     if (!found || found.record.version !== baseVersion) return false;
+    this.writes.push(write);
     Object.assign(found.record, write.fields, { updatedBy: idUser, version: baseVersion + 1 });
     if (write.idHorse !== undefined) found.record.idHorse = write.idHorse;
     if (write.laps) found.laps = write.laps;
     return true;
+  }
+  // 4.2b: el falso ve con cualquier acceso; pierde quien está en el de antes y no en el nuevo (el Guest y el bloqueado los cuenta la
+  // consulta real, con sus fechas: eso lo certifica `certify-workouts.mjs`).
+  writes: WorkoutWrite[] = [];
+  async losingViewers(_idWorkout: string, fromHorse: string, toHorse: string) {
+    const users = [...this.access.keys()].filter((key) => key.endsWith(`|${fromHorse}`)).map((key) => key.split('|')[0]!);
+    return users
+      .filter((idUser) => !this.access.has(`${idUser}|${toHorse}`))
+      .sort()
+      .map((idUser) => ({ idUser, firstName: idUser, lastName: 'Cert' }));
   }
   async updateMedia(idUser: string, idWorkout: string, update: MediaUpdate) {
     const found = this.workouts.get(idWorkout);
@@ -340,16 +351,93 @@ describe('PUT /workouts/:id (4.2)', () => {
     expect((executed.body as { laps: unknown[] }).laps).toHaveLength(1);
   });
 
-  it('a horse is assigned only to a horseless workout, and only by its Owner or Trainer', async () => {
-    const { service } = build();
+  it('a horse is assigned to a horseless workout by its Owner or Trainer, and is never removed', async () => {
+    const { service, store } = build();
     const id = randomUUID();
     await service.putWorkout('trainer', id, { ...NEW, idHorse: null });
     const assigned = await service.putWorkout('trainer', id, { baseVersion: 1, idHorse: 'h1' });
     expect((assigned.body as { workout: { idHorse: string } }).workout.idHorse).toBe('h1');
+    // Asignar no es cambiar: no hay caballo de antes.
+    expect(store.writes.at(-1)?.fromHorse).toBeUndefined();
     expect(await code(service.putWorkout('owner', id, { baseVersion: 2, idHorse: null }))).toBe('HORSE_LOCKED');
     const other = randomUUID();
     await service.putWorkout('blocked', other, { ...NEW, idHorse: null });
     expect(await code(service.putWorkout('blocked', other, { baseVersion: 1, idHorse: 'h1' }))).toBe('ACCESS_BLOCKED');
+  });
+});
+
+describe('change the horse (4.2b, Luis 9-Dic)', () => {
+  // h2: el Owner y el Trainer de h1 están también en h2 como Trainer; el Guest de h1 es Guest en h2; trainer2 no está en h2.
+  function withSecondHorse() {
+    const built = build();
+    built.store.horses.add('h2');
+    built.store.access.set('owner|h2', 'Trainer');
+    built.store.access.set('trainer|h2', 'Owner');
+    built.store.access.set('guest|h2', 'Guest');
+    built.store.access.set('blocked|h2', 'Blocked');
+    return built;
+  }
+
+  it('whoever edits it moves it to a horse where they are Owner or Trainer, with the horse of before for the tombstones', async () => {
+    const { service, store } = withSecondHorse();
+    const id = randomUUID();
+    await service.putWorkout('trainer', id, NEW);
+    const moved = await service.putWorkout('owner', id, { baseVersion: 1, idHorse: 'h2' });
+    expect((moved.body as { workout: { idHorse: string } }).workout.idHorse).toBe('h2');
+    expect(store.writes.at(-1)).toMatchObject({ idHorse: 'h2', fromHorse: 'h1' });
+    // Y el Trainer que lo hizo lo devuelve.
+    expect((await service.putWorkout('trainer', id, { baseVersion: 2, idHorse: 'h1' })).status).toBe(200);
+    expect(store.writes.at(-1)).toMatchObject({ idHorse: 'h1', fromHorse: 'h2' });
+  });
+
+  it('nobody else: a Trainer with a workout not his, a Guest; and only to a horse where they create', async () => {
+    const { service } = withSecondHorse();
+    const id = randomUUID();
+    await service.putWorkout('trainer', id, NEW);
+    expect(await code(service.putWorkout('trainer2', id, { baseVersion: 1, idHorse: 'h2' }))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('guest', id, { baseVersion: 1, idHorse: 'h2' }))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('blocked', id, { baseVersion: 1, idHorse: 'h2' }))).toBe('ACCESS_BLOCKED');
+    expect(await code(service.putWorkout('owner', id, { baseVersion: 1, idHorse: 'h-unknown' }))).toBe('HORSE_NOT_FOUND');
+    // El Owner de h1 es Guest en h3: no puede pasarlo allí.
+    const { service: other, store } = withSecondHorse();
+    store.horses.add('h3');
+    store.access.set('owner|h3', 'Guest');
+    const mine = randomUUID();
+    await other.putWorkout('trainer', mine, NEW);
+    expect(await code(other.putWorkout('owner', mine, { baseVersion: 1, idHorse: 'h3' }))).toBe('FORBIDDEN');
+  });
+
+  it('after the move, who edits it is decided in the new horse; the same horse again is a no-op, another baseVersion a 409', async () => {
+    const { service } = withSecondHorse();
+    const id = randomUUID();
+    await service.putWorkout('trainer', id, NEW);
+    await service.putWorkout('owner', id, { baseVersion: 1, idHorse: 'h2' });
+    // En h2 el Owner de h1 es Trainer de un trabajo que no hizo: ya no lo edita. El Trainer que lo hizo es Owner de h2.
+    expect(await code(service.putWorkout('owner', id, { baseVersion: 2, trainer: 'x' }))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('trainer', id, { baseVersion: 1, idHorse: 'h2' }))).toBe('VERSION_CONFLICT');
+    expect((await service.putWorkout('trainer', id, { baseVersion: 2, idHorse: 'h2' })).status).toBe(200);
+  });
+
+  it('before confirming: who stops seeing it, with names only for the Owner of the horse of today', async () => {
+    const { service, store } = withSecondHorse();
+    const id = randomUUID();
+    await service.putWorkout('trainer', id, NEW);
+    const forOwner = await service.horseChange('owner', id, 'h2');
+    expect(forOwner).toEqual({ losing: { count: 1, users: [{ idUser: 'trainer2', firstName: 'trainer2', lastName: 'Cert' }] } });
+    const forTrainer = await service.horseChange('trainer', id, 'h2');
+    expect(forTrainer).toEqual({ losing: { count: 1, users: null } });
+    expect(await service.horseChange('owner', id, 'h1')).toEqual({ losing: { count: 0, users: [] } });
+    expect(await code(service.horseChange('trainer2', id, 'h2'))).toBe('FORBIDDEN');
+    expect(await code(service.horseChange('owner', id, 'h-unknown'))).toBe('HORSE_NOT_FOUND');
+    expect(await code(service.horseChange('owner', randomUUID(), 'h2'))).toBe('WORKOUT_NOT_FOUND');
+    // No escribe nada.
+    expect(store.writes).toHaveLength(0);
+  });
+
+  it('validates the horse in the query, strictly', () => {
+    expect(horseChangeQuerySchema.safeParse({ idHorse: randomUUID() }).success).toBe(true);
+    expect(horseChangeQuerySchema.safeParse({ idHorse: randomUUID(), extra: '1' }).success).toBe(false);
+    expect(horseChangeQuerySchema.safeParse({}).success).toBe(false);
   });
 });
 

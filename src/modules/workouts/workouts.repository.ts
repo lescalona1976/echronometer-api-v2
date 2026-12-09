@@ -6,6 +6,7 @@ import {
   type CommentRecord,
   type Cursor,
   type LapRow,
+  type LosingViewer,
   type Marks,
   type NoticeSubject,
   type ShareLinkRow,
@@ -28,16 +29,29 @@ function before(access: string): string {
       TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', w.date) - w.utcOffset * 60 < UNIX_TIMESTAMP(${access}))`;
 }
 
-// Quién ve (04 § 3), con la fecha del trabajo como el API actual (searchWorkouts, línea 514). Las fechas del acceso con
-// COALESCE, para las filas que cree el API actual sin los triggers de la 002b. Lleva un parámetro: el usuario (el creador).
+// Si un acceso deja ver el trabajo (04 § 3): Owner y Trainer, todos; el bloqueado o suspendido, los anteriores a su bloqueo; el
+// Guest, desde su entrada. `alias` es la fila de `userhorse`. Las fechas del acceso con COALESCE, para las filas que cree el API
+// actual sin los triggers de la 002b.
+function accessSees(alias: string): string {
+  return `(${alias}.accessType IN ('Owner', 'Trainer')
+      OR (${alias}.accessType IN ('Blocked', 'Suspended') AND ${before(`COALESCE(${alias}.accessChangedAt, ${alias}.registerDate)`)})
+      OR (${alias}.accessType NOT IN ('Owner', 'Trainer', 'Blocked', 'Suspended') AND NOT ${before(`COALESCE(${alias}.firstAccessAt, ${alias}.registerDate)`)}))`;
+}
+
+// Quién ve (04 § 3), con la fecha del trabajo como el API actual (searchWorkouts, línea 514). Lleva un parámetro: el usuario (el
+// creador).
 const VISIBLE = `w.status = 1 AND (
     (h.id IS NULL AND w.createdBy = ?)
-    OR (uh.id IS NOT NULL AND (
-         uh.accessType IN ('Owner', 'Trainer')
-      OR (uh.accessType IN ('Blocked', 'Suspended') AND ${before('COALESCE(uh.accessChangedAt, uh.registerDate)')})
-      OR (uh.accessType NOT IN ('Owner', 'Trainer', 'Blocked', 'Suspended') AND NOT ${before('COALESCE(uh.firstAccessAt, uh.registerDate)')})
-    ))
+    OR (uh.id IS NOT NULL AND ${accessSees('uh')})
   )`;
+
+// 4.2b: ¿el usuario `a.idUser` vería el trabajo `w` en el caballo del parámetro? Lleva un parámetro: el caballo.
+const SEES_IN = `EXISTS (SELECT 1 FROM userhorse s WHERE s.idHorse = ? AND s.idUser = a.idUser AND ${accessSees('s')})`;
+
+// 4.2b: los usuarios del caballo de antes que lo ven y con el nuevo ya no. Parámetros: el de antes, el trabajo, el de antes y el
+// nuevo.
+const LOSING = `SELECT a.idUser FROM workout w JOIN (SELECT DISTINCT idUser FROM userhorse WHERE idHorse = ?) a
+  WHERE w.id = ? AND ${SEES_IN} AND NOT ${SEES_IN}`;
 
 const WORKOUT_COLUMNS = `w.id, w.idHorse, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, w.utcOffset, w.trainer, w.jockey, w.racecourse, w.surface,
   w.distance, w.workoutType, w.workoutTime, w.trackCondition, w.weatherData, w.media, w.customColor, w.isCalendar, w.comments,
@@ -203,13 +217,41 @@ export class WorkoutsRepository implements WorkoutsStore {
       ]);
       if (result.affectedRows === 0) return false;
       await this.insertLaps(connection, idWorkout, write);
+      if (write.fromHorse) {
+        // 4.2b, cambiar de caballo: una baja para cada uno que deja de verlo, así su teléfono lo quita; y fuera sus filas de
+        // `userhorseworkout` si no tiene acceso al caballo nuevo. Va antes del reparto, que pasa las demás al caballo nuevo.
+        const [from, to] = [write.fromHorse, write.idHorse ?? ''];
+        await connection.query(
+          `INSERT INTO sync_tombstone (entity, entityId, idUser, idHorse)
+           SELECT 'workout', w.id, a.idUser, ? FROM workout w JOIN (SELECT DISTINCT idUser FROM userhorse WHERE idHorse = ?) a
+            WHERE w.id = ? AND ${SEES_IN} AND NOT ${SEES_IN}`,
+          [from, from, idWorkout, from, to],
+        );
+        await connection.query(
+          `DELETE FROM userhorseworkout
+            WHERE idWorkout = ?
+              AND idUser IN (SELECT idUser FROM (SELECT DISTINCT idUser FROM userhorse WHERE idHorse = ?) a)
+              AND idUser NOT IN (SELECT idUser FROM (SELECT DISTINCT idUser FROM userhorse WHERE idHorse = ?) b)`,
+          [idWorkout, from, to],
+        );
+      }
       if (write.idHorse) {
-        // Asignar caballo: las filas que ya había pasan al caballo y se suman los usuarios que faltan, como el API actual.
+        // Asignar o cambiar el caballo: las filas que quedan pasan al caballo y se suman los usuarios que faltan, como el API actual.
         await connection.query('UPDATE userhorseworkout SET idHorse = ? WHERE idWorkout = ?', [write.idHorse, idWorkout]);
         await this.shareWithHorse(connection, idUser, idWorkout, write.idHorse);
       }
       return true;
     });
+  }
+
+  // 4.2b: quién deja de verlo, con la cuenta activa, para la hoja de confirmar.
+  async losingViewers(idWorkout: string, fromHorse: string, toHorse: string): Promise<LosingViewer[]> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT u.id AS idUser, u.firstName, u.lastName FROM user u JOIN (${LOSING}) l ON l.idUser = u.id
+        WHERE u.status = 1 ORDER BY u.firstName, u.lastName, u.id`,
+      [fromHorse, idWorkout, fromHorse, toHorse],
+    );
+    return rows.map((row) => ({ idUser: String(row.idUser), firstName: String(row.firstName ?? '').trim(), lastName: String(row.lastName ?? '').trim() }));
   }
 
   // 4.6: la lista de archivos, con la fila bloqueada mientras se decide.
