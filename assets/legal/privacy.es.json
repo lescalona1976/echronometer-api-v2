@@ -1,0 +1,658 @@
+{
+  "date": "2026-12-08",
+  "status": "draft",
+  "sections": [
+    {
+      "id": "introduction",
+      "title": "1. Introducción",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Te damos la bienvenida a <b>EquiTime Chronometer</b>, de <b>Gelfenstein Farm</b>."
+        },
+        {
+          "type": "p",
+          "html": "<b>Gelfenstein Farm</b> («nosotros») opera la app <b>EquiTime Chronometer</b> y su servicio web en <b>api.echronometer.gelfensteinfarm.com</b> (en adelante, el «Servicio»)."
+        },
+        {
+          "type": "p",
+          "html": "Nuestra Política de Privacidad rige tu visita a <b>api.echronometer.gelfensteinfarm.com</b> y a la app móvil <b>EquiTime Chronometer</b>, y explica cómo recopilamos, protegemos y divulgamos la información que resulta de tu uso de nuestro Servicio."
+        },
+        {
+          "type": "p",
+          "html": "Usamos tus datos para prestar y mejorar el Servicio. Al usar el Servicio, aceptas la recopilación y el uso de información de acuerdo con esta política. Salvo que se definan de otro modo en esta Política de Privacidad, los términos usados en ella tienen el mismo significado que en nuestros Términos y Condiciones."
+        },
+        {
+          "type": "p",
+          "html": "Nuestros Términos y Condiciones (\"Términos\") rigen todo uso de nuestro Servicio y, junto con la Política de Privacidad, constituyen tu acuerdo con nosotros (\"acuerdo\")."
+        }
+      ]
+    },
+    {
+      "id": "definitions",
+      "title": "2. Definiciones",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "<b>SERVICIO</b> significa el sitio web <b>api.echronometer.gelfensteinfarm.com</b> y la app móvil <b>EquiTime Chronometer</b>, operados por <b>Gelfenstein Farm</b>."
+        },
+        {
+          "type": "p",
+          "html": "<b>DATOS PERSONALES</b> significa los datos sobre una persona física viva que pueda ser identificada a partir de esos datos (o a partir de esos y de otra información que esté en nuestro poder o que probablemente llegue a estarlo)."
+        },
+        {
+          "type": "p",
+          "html": "<b>DATOS DE USO</b> son los datos recopilados automáticamente, generados por el uso del Servicio o por la propia infraestructura del Servicio (por ejemplo, la duración de la visita a una página)."
+        },
+        {
+          "type": "p",
+          "html": "<b>COOKIES</b> son pequeños archivos almacenados en tu dispositivo (computadora o dispositivo móvil)."
+        },
+        {
+          "type": "p",
+          "html": "<b>RESPONSABLE DEL TRATAMIENTO</b> significa una persona física o jurídica que (sola, conjuntamente o en común con otras personas) determina los fines y la manera en que se tratan, o se tratarán, los datos personales. A efectos de esta Política de Privacidad, somos Responsables del Tratamiento de tus datos."
+        },
+        {
+          "type": "p",
+          "html": "<b>ENCARGADOS DEL TRATAMIENTO (O PROVEEDORES DE SERVICIOS)</b> significa cualquier persona física o jurídica que trata los datos en nombre del Responsable del Tratamiento. Podemos usar los servicios de diversos Proveedores de Servicios para tratar tus datos de forma más eficaz."
+        },
+        {
+          "type": "p",
+          "html": "<b>TITULAR DE LOS DATOS</b> es cualquier persona física viva que sea objeto de Datos Personales."
+        },
+        {
+          "type": "p",
+          "html": "<b>EL USUARIO</b> es la persona que usa nuestro Servicio. El Usuario corresponde al Titular de los Datos, que es el objeto de los Datos Personales."
+        }
+      ]
+    },
+    {
+      "id": "collection",
+      "title": "3. Recopilación y uso de la información",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Recopilamos varios tipos de información con diversos fines para prestarte y mejorar nuestro Servicio."
+        }
+      ]
+    },
+    {
+      "id": "types",
+      "title": "4. Tipos de datos recopilados",
+      "blocks": [
+        {
+          "type": "h3",
+          "html": "Datos personales"
+        },
+        {
+          "type": "p",
+          "html": "Cuando creas una cuenta y usas el Servicio, recolectamos información que te identifica («Datos Personales»):"
+        },
+        {
+          "type": "p",
+          "html": "0.1. Correo electrónico"
+        },
+        {
+          "type": "p",
+          "html": "0.2. Nombre y apellido"
+        },
+        {
+          "type": "p",
+          "html": "0.3. Número de teléfono"
+        },
+        {
+          "type": "p",
+          "html": "0.4. Foto de perfil, si la agregas"
+        },
+        {
+          "type": "p",
+          "html": "0.5. Zona horaria e idioma de la app, para mostrarte bien las fechas y los avisos"
+        },
+        {
+          "type": "p",
+          "html": "Usamos tus datos de contacto para administrar tu cuenta y enviarte avisos de la cuenta y notificaciones de la app. No enviamos boletines ni publicidad."
+        },
+        {
+          "type": "h3",
+          "html": "Datos del dispositivo y de uso"
+        },
+        {
+          "type": "p",
+          "html": "Cuando inicias sesión, registramos el modelo de tu dispositivo, el sistema operativo, la versión de la app y un identificador del dispositivo, para proteger tu cuenta y aplicar el límite de dispositivos en los que puede usarse tu cuenta."
+        },
+        {
+          "type": "p",
+          "html": "También registramos la dirección IP de cada inicio de sesión y la ubicación aproximada que se obtiene de ella (ciudad, región y país), con el servicio ipgeolocation.io. Puedes ver tus dispositivos y tu historial de inicios de sesión en la app."
+        },
+        {
+          "type": "p",
+          "html": "Para enviarte notificaciones, guardamos el token de notificaciones de tu dispositivo, que proporciona Google Firebase."
+        },
+        {
+          "type": "h3",
+          "html": "Datos de ubicación"
+        },
+        {
+          "type": "p",
+          "html": "Cuando usas el cronómetro, la app lee la ubicación <b>aproximada</b> de tu dispositivo para obtener las condiciones del clima del trabajo (temperatura, humedad, viento, presión y visibilidad) con el servicio OpenWeatherMap, y guarda esas condiciones con el trabajo. No guardamos tu ubicación. La app no usa tu ubicación precisa ni la lee en segundo plano. Te pide permiso antes, y puedes negarlo."
+        },
+        {
+          "type": "h3",
+          "html": "Cámara, micrófono y biometría"
+        },
+        {
+          "type": "p",
+          "html": "La app usa la cámara y el micrófono solo cuando tú tomas una foto, grabas un video o un audio, o grabas la pantalla del cronómetro. Si activas el ingreso con Face ID, Touch ID o tu huella, la verificación la hace tu dispositivo: nunca recibimos tus datos biométricos, y la app no guarda tu clave para eso."
+        },
+        {
+          "type": "h3",
+          "html": "Contenido que creas"
+        },
+        {
+          "type": "p",
+          "html": "Guardamos el contenido que creas en la app: tus caballos (nombre, raza, sexo, color, fecha de nacimiento, padre, madre y fotos); tus trabajos, agendados y hechos (fecha, distancia, el tiempo y la velocidad de cada lapso, entrenador, jinete, hipódromo, superficie, estado de la pista, comentarios y condiciones del clima); los trabajos que transmites en vivo; tus fotos, videos y audios; tus favoritos, y las personas a quienes das acceso a tus caballos."
+        },
+        {
+          "type": "p",
+          "html": "Tus fotos, videos y audios se guardan en nuestro almacenamiento con una dirección única y difícil de adivinar. Quien tenga esa dirección puede abrir el archivo; por eso no la publicamos, y te recomendamos compartirla solo con personas de confianza."
+        },
+        {
+          "type": "h3",
+          "html": "Caballos compartidos con tu equipo"
+        },
+        {
+          "type": "p",
+          "html": "Cuando das a otro usuario acceso a un caballo, como dueño, entrenador o invitado, ese usuario ve el caballo y sus trabajos según ese papel; un invitado ve solo los trabajos desde el día en que recibió el acceso. Los archivos que marcas como privados solo los ves tú. Puedes quitar ese acceso en la app cuando quieras."
+        },
+        {
+          "type": "h3",
+          "html": "Copia en tu teléfono"
+        },
+        {
+          "type": "p",
+          "html": "La app guarda tus datos primero en tu teléfono, para funcionar sin conexión, y los sincroniza con nuestros servidores cuando hay conexión. Nuestros servidores los conservan para que puedas recuperarlos en un teléfono nuevo. Cuando borras tu cuenta, la app también borra la copia de tu teléfono."
+        },
+        {
+          "type": "h3",
+          "html": "Cookies"
+        },
+        {
+          "type": "p",
+          "html": "No usamos cookies ni tecnologías similares para rastrearte ni para mostrarte publicidad. Nuestras páginas web no guardan cookies."
+        }
+      ]
+    },
+    {
+      "id": "use",
+      "title": "5. Uso de los datos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "<b>Gelfenstein Farm</b> usa los datos recopilados con diversos fines:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. para prestar y mantener nuestro Servicio;"
+        },
+        {
+          "type": "p",
+          "html": "0.2. para notificarte cambios en nuestro Servicio;"
+        },
+        {
+          "type": "p",
+          "html": "0.3. para permitirte participar en las funciones interactivas de nuestro Servicio cuando decidas hacerlo;"
+        },
+        {
+          "type": "p",
+          "html": "0.4. para brindar atención al cliente;"
+        },
+        {
+          "type": "p",
+          "html": "0.5. para reunir análisis o información valiosa que nos permita mejorar nuestro Servicio;"
+        },
+        {
+          "type": "p",
+          "html": "0.6. para supervisar el uso de nuestro Servicio;"
+        },
+        {
+          "type": "p",
+          "html": "0.7. para detectar, prevenir y resolver problemas técnicos;"
+        },
+        {
+          "type": "p",
+          "html": "0.8. para cumplir cualquier otro fin para el que la proporciones;"
+        },
+        {
+          "type": "p",
+          "html": "0.9. para enviarte avisos sobre tu cuenta, como la recuperación de la clave;"
+        },
+        {
+          "type": "p",
+          "html": "0.10. de cualquier otra forma que describamos cuando proporciones la información;"
+        },
+        {
+          "type": "p",
+          "html": "0.11. para cualquier otro fin con tu consentimiento."
+        }
+      ]
+    },
+    {
+      "id": "retention",
+      "title": "6. Conservación de los datos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Conservamos tus Datos Personales y tu contenido mientras tu cuenta esté activa."
+        },
+        {
+          "type": "p",
+          "html": "Cuando borras tu cuenta en la app, borramos de inmediato y de forma permanente tu cuenta, tus caballos y tus trabajos, tus fotos, videos y audios, lo que compartiste, tus notificaciones, tus sesiones, tus dispositivos y tu historial de inicios de sesión, incluidos los archivos en nuestro almacenamiento."
+        },
+        {
+          "type": "p",
+          "html": "Los caballos y los trabajos que otros usuarios también tienen en sus cuentas se quedan para ellos, porque también son parte de sus registros."
+        },
+        {
+          "type": "p",
+          "html": "Nuestras copias de respaldo de seguridad pueden conservar esa información hasta que se reemplazan. Las protegemos igual que el resto de tus datos y solo las usamos para recuperar el Servicio ante una falla."
+        },
+        {
+          "type": "p",
+          "html": "Solo podemos conservar información cuando la ley lo exija."
+        }
+      ]
+    },
+    {
+      "id": "transfer",
+      "title": "7. Transferencia de datos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Tu información, incluidos los Datos Personales, puede transferirse a computadoras ubicadas fuera de tu estado, provincia, país u otra jurisdicción gubernamental, donde las leyes de protección de datos pueden ser distintas de las de tu jurisdicción, y conservarse en ellas."
+        },
+        {
+          "type": "p",
+          "html": "Nuestros servidores y el almacenamiento de archivos los presta DigitalOcean, en los Estados Unidos. Si estás fuera de los Estados Unidos, ten en cuenta que transferimos los datos, incluidos los Datos Personales, a los Estados Unidos y los procesamos allí."
+        },
+        {
+          "type": "p",
+          "html": "Tu consentimiento a esta Política de Privacidad, seguido del envío de dicha información, representa tu aceptación de esa transferencia."
+        },
+        {
+          "type": "p",
+          "html": "<b>Gelfenstein Farm</b> tomará todas las medidas razonablemente necesarias para garantizar que tus datos se traten de forma segura y de acuerdo con esta Política de Privacidad, y no se realizará ninguna transferencia de tus Datos Personales a una organización o a un país a menos que existan controles adecuados, incluida la seguridad de tus datos y de otra información personal."
+        },
+        {
+          "type": "p",
+          "html": "Para los usuarios en Costa Rica, tratamos los Datos Personales conforme a la Ley N.° 8968 de Protección de la Persona frente al Tratamiento de sus Datos Personales."
+        }
+      ]
+    },
+    {
+      "id": "disclosure",
+      "title": "8. Divulgación de datos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Podemos divulgar la información personal que recopilamos o que tú proporcionas:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. <b>Divulgación a las autoridades.</b>"
+        },
+        {
+          "type": "p",
+          "html": "En determinadas circunstancias, podemos estar obligados a divulgar tus Datos Personales si así lo exige la ley o en respuesta a solicitudes válidas de autoridades públicas."
+        },
+        {
+          "type": "p",
+          "html": "0.2. <b>Operaciones comerciales.</b>"
+        },
+        {
+          "type": "p",
+          "html": "Si nosotros o nuestras filiales participamos en una fusión, adquisición o venta de activos, tus Datos Personales podrían transferirse."
+        },
+        {
+          "type": "p",
+          "html": "0.3. <b>Otros casos.</b> También podemos divulgar tu información:"
+        },
+        {
+          "type": "p",
+          "html": "0.3.1. a nuestras filiales y empresas afiliadas;"
+        },
+        {
+          "type": "p",
+          "html": "0.3.2. a contratistas, proveedores de servicios y otros terceros que usamos para apoyar nuestro negocio;"
+        },
+        {
+          "type": "p",
+          "html": "0.3.3. para cumplir el fin para el que la proporcionas;"
+        },
+        {
+          "type": "p",
+          "html": "0.3.4. para cualquier otro fin que divulguemos cuando proporciones la información;"
+        },
+        {
+          "type": "p",
+          "html": "0.3.5. con tu consentimiento, en cualquier otro caso;"
+        },
+        {
+          "type": "p",
+          "html": "0.3.6. si creemos que la divulgación es necesaria o apropiada para proteger los derechos, la propiedad o la seguridad de Gelfenstein Farm, de nuestros usuarios o de otras personas."
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "title": "9. Seguridad de los datos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "La seguridad de tus datos es importante para nosotros, pero recuerda que ningún método de transmisión por Internet ni de almacenamiento electrónico es 100 % seguro. Aunque nos esforzamos por usar medios comercialmente aceptables para proteger tus Datos Personales, no podemos garantizar su seguridad absoluta."
+        }
+      ]
+    },
+    {
+      "id": "gdpr",
+      "title": "10. Tus derechos de protección de datos según el Reglamento General de Protección de Datos (GDPR)",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Si resides en la Unión Europea (UE) y el Espacio Económico Europeo (EEE), tienes ciertos derechos de protección de datos amparados por el GDPR."
+        },
+        {
+          "type": "p",
+          "html": "Nos proponemos tomar medidas razonables para permitirte corregir, modificar, eliminar o limitar el uso de tus Datos Personales."
+        },
+        {
+          "type": "p",
+          "html": "Si deseas saber qué Datos Personales tenemos sobre ti, escríbenos a <b>support@gelfensteinfarm.com</b>. Si quieres que se eliminen, puedes borrar tu cuenta desde la app o escribirnos a esa misma dirección."
+        },
+        {
+          "type": "p",
+          "html": "En determinadas circunstancias, tienes los siguientes derechos de protección de datos:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. el derecho a acceder, actualizar o eliminar la información que tenemos sobre ti;"
+        },
+        {
+          "type": "p",
+          "html": "0.2. el derecho de rectificación. Tienes derecho a que se rectifique tu información si es inexacta o está incompleta;"
+        },
+        {
+          "type": "p",
+          "html": "0.3. el derecho de oposición. Tienes derecho a oponerte a que tratemos tus Datos Personales;"
+        },
+        {
+          "type": "p",
+          "html": "0.4. el derecho de limitación. Tienes derecho a solicitar que limitemos el tratamiento de tu información personal;"
+        },
+        {
+          "type": "p",
+          "html": "0.5. el derecho a la portabilidad de los datos. Tienes derecho a recibir una copia de tus Datos Personales en un formato estructurado, legible por máquina y de uso común;"
+        },
+        {
+          "type": "p",
+          "html": "0.6. el derecho a retirar el consentimiento. También tienes derecho a retirar tu consentimiento en cualquier momento cuando nos basemos en tu consentimiento para tratar tu información personal;"
+        },
+        {
+          "type": "p",
+          "html": "Ten en cuenta que podemos pedirte que verifiques tu identidad antes de responder a dichas solicitudes. Ten en cuenta también que es posible que no podamos prestar el Servicio sin algunos datos necesarios."
+        },
+        {
+          "type": "p",
+          "html": "Tienes derecho a presentar una reclamación ante una Autoridad de Protección de Datos sobre nuestra recopilación y uso de tus Datos Personales. Para más información, comunícate con la autoridad local de protección de datos del Espacio Económico Europeo (EEE)."
+        }
+      ]
+    },
+    {
+      "id": "caloppa",
+      "title": "11. Tus derechos de protección de datos según la Ley de Protección de la Privacidad en Línea de California (CalOPPA)",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "La CalOPPA es la primera ley estatal del país que exige a los sitios web comerciales y a los servicios en línea publicar una política de privacidad. El alcance de la ley va mucho más allá de California y exige que una persona o empresa de los Estados Unidos (y, previsiblemente, del mundo) que opere sitios web que recopilen información de identificación personal de consumidores de California publique en su sitio web una política de privacidad visible que indique exactamente qué información se recopila y con qué personas se comparte, y que cumpla dicha política."
+        },
+        {
+          "type": "p",
+          "html": "De acuerdo con la CalOPPA, aceptamos lo siguiente:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. las páginas públicas del Servicio se pueden visitar sin crear una cuenta;"
+        },
+        {
+          "type": "p",
+          "html": "0.2. el enlace a nuestra Política de Privacidad incluye la palabra \"Privacidad\" y se encuentra fácilmente en la página de inicio de nuestro sitio web;"
+        },
+        {
+          "type": "p",
+          "html": "0.3. se notificará a los usuarios cualquier cambio en la política de privacidad en nuestra página de Política de Privacidad;"
+        },
+        {
+          "type": "p",
+          "html": "0.4. los usuarios pueden cambiar su información personal escribiéndonos a <b>support@gelfensteinfarm.com</b>."
+        },
+        {
+          "type": "p",
+          "html": "<b>Nuestra política sobre las señales Do Not Track:</b>"
+        },
+        {
+          "type": "p",
+          "html": "Respetamos las señales Do Not Track y no hacemos seguimiento, no instalamos cookies ni usamos publicidad cuando hay un mecanismo Do Not Track activo en el navegador. Do Not Track es una preferencia que puedes configurar en tu navegador web para informar a los sitios web que no quieres que te hagan seguimiento."
+        },
+        {
+          "type": "p",
+          "html": "Puedes activar o desactivar Do Not Track en la página de Preferencias o Configuración de tu navegador web."
+        }
+      ]
+    },
+    {
+      "id": "ccpa",
+      "title": "12. Tus derechos de protección de datos según la Ley de Privacidad del Consumidor de California (CCPA)",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Si resides en California, tienes derecho a saber qué datos recopilamos sobre ti, a pedir que se eliminen tus datos y a que no se vendan (compartan). Para ejercer tus derechos de protección de datos, puedes hacer ciertas solicitudes y pedirnos:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. <b>Qué información personal tenemos sobre ti.</b> Si haces esta solicitud, te entregaremos:"
+        },
+        {
+          "type": "p",
+          "html": "0.0.1. Las categorías de información personal que hemos recopilado sobre ti."
+        },
+        {
+          "type": "p",
+          "html": "0.0.2. Las categorías de fuentes de las que recopilamos tu información personal."
+        },
+        {
+          "type": "p",
+          "html": "0.0.3. El fin empresarial o comercial de recopilar o vender tu información personal."
+        },
+        {
+          "type": "p",
+          "html": "0.0.4. Las categorías de terceros con los que compartimos información personal."
+        },
+        {
+          "type": "p",
+          "html": "0.0.5. Los datos específicos de información personal que hemos recopilado sobre ti."
+        },
+        {
+          "type": "p",
+          "html": "0.0.6. Una lista de las categorías de información personal que hemos vendido, junto con la categoría de cualquier otra empresa a la que la hayamos vendido. Si no hemos vendido tu información personal, te informaremos de ese hecho."
+        },
+        {
+          "type": "p",
+          "html": "0.0.7. Una lista de las categorías de información personal que hemos divulgado con un fin empresarial, junto con la categoría de cualquier otra empresa con la que la hayamos compartido."
+        },
+        {
+          "type": "p",
+          "html": "Ten en cuenta que tienes derecho a pedirnos esta información hasta dos veces en un período móvil de doce meses. Cuando hagas esta solicitud, la información proporcionada puede limitarse a la información personal que recopilamos sobre ti en los 12 meses anteriores."
+        },
+        {
+          "type": "p",
+          "html": "0.2. <b>Eliminar tu información personal.</b> Si haces esta solicitud, eliminaremos de nuestros registros la información personal que tengamos sobre ti a la fecha de tu solicitud e indicaremos a los proveedores de servicios que hagan lo mismo. En algunos casos, la eliminación puede lograrse mediante la desidentificación de la información. Si decides eliminar tu información personal, es posible que no puedas usar ciertas funciones que requieren tu información personal para operar."
+        },
+        {
+          "type": "p",
+          "html": "0.3. <b>Dejar de vender tu información personal.</b> No vendemos ni alquilamos tu información personal a terceros con ningún fin. No vendemos tu información personal a cambio de una contraprestación monetaria. Sin embargo, en algunas circunstancias, una transferencia de información personal a un tercero, o dentro de nuestro grupo de empresas, sin contraprestación monetaria puede considerarse una venta según la ley de California. Eres el único propietario de tus Datos Personales y puedes solicitar su divulgación o eliminación en cualquier momento."
+        },
+        {
+          "type": "p",
+          "html": "Si envías una solicitud para que dejemos de vender tu información personal, dejaremos de realizar dichas transferencias."
+        },
+        {
+          "type": "p",
+          "html": "Ten en cuenta que, si nos pides eliminar tus datos o dejar de venderlos, esto puede afectar tu experiencia con nosotros, y es posible que no puedas participar en ciertos programas o servicios de membresía que requieren el uso de tu información personal para funcionar. Pero en ningún caso te discriminaremos por ejercer tus derechos."
+        },
+        {
+          "type": "p",
+          "html": "Para ejercer tus derechos de protección de datos de California descritos arriba, envía tu solicitud o solicitudes por correo electrónico: <b>support@gelfensteinfarm.com</b>."
+        },
+        {
+          "type": "p",
+          "html": "Tus derechos de protección de datos, descritos arriba, están amparados por la CCPA, sigla de la California Consumer Privacy Act (Ley de Privacidad del Consumidor de California). Para saber más, visita el sitio web oficial de información legislativa de California (California Legislative Information). La CCPA entró en vigor el 01/01/2020."
+        }
+      ]
+    },
+    {
+      "id": "providers",
+      "title": "13. Proveedores de servicios",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Usamos los siguientes proveedores para operar el Servicio («Proveedores de Servicios»). Tienen acceso a tus Datos Personales solo para realizar estas tareas en nuestro nombre y están obligados a no divulgarlos ni usarlos para ningún otro fin:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. DigitalOcean: servidores, base de datos y almacenamiento de archivos."
+        },
+        {
+          "type": "p",
+          "html": "0.2. Google Firebase: envío de las notificaciones de la app."
+        },
+        {
+          "type": "p",
+          "html": "0.3. OpenWeatherMap: condiciones del clima para los trabajos del cronómetro."
+        },
+        {
+          "type": "p",
+          "html": "0.4. ipgeolocation.io: ubicación aproximada de la dirección IP de cada inicio de sesión."
+        },
+        {
+          "type": "p",
+          "html": "0.5. Nuestro proveedor de correo: los correos de la cuenta, como el código de verificación y la recuperación de la clave."
+        }
+      ]
+    },
+    {
+      "id": "analytics",
+      "title": "14. Analítica y publicidad",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "No usamos servicios de analítica ni de publicidad de terceros, y no vendemos tus Datos Personales."
+        }
+      ]
+    },
+    {
+      "id": "sharedlinks",
+      "title": "15. Trabajos y caballos compartidos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Cuando compartes un trabajo, la app crea un enlace. Cualquiera que tenga el enlace puede abrirlo en un navegador, sin iniciar sesión. La página muestra el caballo, la fecha, la distancia, el tiempo y los lapsos, y solo lo que elegiste incluir: los detalles del trabajo (entrenador, jinete, tipo, hipódromo, superficie y estado de la pista) y sus fotos, videos y audios públicos. Nunca muestra los comentarios, el clima, los archivos privados ni tu correo. El enlace deja de funcionar si el trabajo se borra o si ya no puedes compartirlo."
+        },
+        {
+          "type": "p",
+          "html": "Cuando compartes un caballo, el enlace solo se abre en la app, para usuarios que iniciaron sesión, y vale 72 horas."
+        },
+        {
+          "type": "p",
+          "html": "Comparte los enlaces solo con personas de confianza."
+        }
+      ]
+    },
+    {
+      "id": "notifications",
+      "title": "16. Notificaciones y recordatorios",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Enviamos notificaciones de la app cuando se agenda o se hace un trabajo de un caballo al que tienes acceso. Incluyen el nombre del caballo, la fecha, quién lo agendó o lo hizo y, si hay, una foto pública. Puedes desactivarlas en los ajustes de tu dispositivo."
+        },
+        {
+          "type": "p",
+          "html": "Los recordatorios de tus trabajos agendados los crea la app en tu teléfono; no pasan por nuestros servidores."
+        },
+        {
+          "type": "p",
+          "html": "Tu historial de notificaciones se conserva hasta que borres tu cuenta."
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "title": "17. Enlaces a otros sitios",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Nuestro Servicio puede contener enlaces a otros sitios que no son operados por nosotros. Si haces clic en un enlace de un tercero, se te dirigirá al sitio de ese tercero. Te recomendamos encarecidamente revisar la Política de Privacidad de cada sitio que visites."
+        },
+        {
+          "type": "p",
+          "html": "No tenemos control sobre el contenido, las políticas de privacidad ni las prácticas de sitios o servicios de terceros, y no asumimos ninguna responsabilidad por ellos."
+        }
+      ]
+    },
+    {
+      "id": "children",
+      "title": "18. Privacidad de los menores",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Nuestros Servicios no están destinados a ser usados por menores de 18 años (\"Menor\" o \"Menores\")."
+        },
+        {
+          "type": "p",
+          "html": "No recopilamos a sabiendas información de identificación personal de Menores de 18 años. Si te enteras de que un Menor nos ha proporcionado Datos Personales, comunícate con nosotros. Si nos enteramos de que hemos recopilado Datos Personales de Menores sin verificar el consentimiento de los padres, tomamos medidas para eliminar esa información de nuestros servidores."
+        }
+      ]
+    },
+    {
+      "id": "changes",
+      "title": "19. Cambios en esta Política de Privacidad",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Podemos actualizar nuestra Política de Privacidad de vez en cuando. Te notificaremos cualquier cambio publicando la nueva Política de Privacidad en esta página."
+        },
+        {
+          "type": "p",
+          "html": "Te lo haremos saber por correo electrónico o mediante un aviso destacado en nuestro Servicio antes de que el cambio entre en vigor, y actualizaremos la fecha de entrada en vigor en la parte superior de esta Política de Privacidad."
+        },
+        {
+          "type": "p",
+          "html": "Te recomendamos revisar esta Política de Privacidad periódicamente. Cada cambio entra en vigor en la fecha indicada en esta página."
+        },
+        {
+          "type": "p",
+          "html": "Esta Política de Privacidad se publica en inglés y en español. Si hay diferencias entre las dos versiones, prevalece la versión en inglés."
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "title": "20. Contáctanos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Si tienes alguna pregunta sobre esta Política de Privacidad, contáctanos por correo electrónico: <b>support@gelfensteinfarm.com</b>."
+        }
+      ]
+    }
+  ]
+}

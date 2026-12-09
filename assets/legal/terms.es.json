@@ -1,0 +1,422 @@
+{
+  "date": "2026-12-08",
+  "status": "draft",
+  "sections": [
+    {
+      "id": "introduction",
+      "title": "1. Introducción",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "¡Bienvenido a <b>EquiTime Chronometer</b> de <b>Gelfenstein Farm</b> (\"Compañía\", \"nosotros\", \"nuestro\", \"nos\")!"
+        },
+        {
+          "type": "p",
+          "html": "Estos Términos de Servicio (\"Términos\", \"Términos de Servicio\") rigen tu uso de nuestro sitio web ubicado en <b>api.echronometer.gelfensteinfarm.com</b> y de la aplicación móvil <b>EquiTime Chronometer</b> (en conjunto o individualmente, el \"Servicio\"), operados por <b>Gelfenstein Farm</b>."
+        },
+        {
+          "type": "p",
+          "html": "Nuestra Política de Privacidad también rige tu uso de nuestro Servicio y explica cómo recopilamos, protegemos y divulgamos la información que resulta de tu uso de nuestro Servicio."
+        },
+        {
+          "type": "p",
+          "html": "Tu acuerdo con nosotros incluye estos Términos y nuestra Política de Privacidad (\"Acuerdos\"). Reconoces que has leído y comprendido los Acuerdos, y aceptas quedar obligado por ellos."
+        },
+        {
+          "type": "p",
+          "html": "Si no estás de acuerdo con los Acuerdos (o no puedes cumplirlos), no podrás usar el Servicio, pero te pedimos que nos lo hagas saber escribiendo a <b>support@gelfensteinfarm.com</b> para que podamos intentar encontrar una solución. Estos Términos se aplican a todos los visitantes, usuarios y demás personas que deseen acceder al Servicio o usarlo."
+        }
+      ]
+    },
+    {
+      "id": "communications",
+      "title": "2. Comunicaciones",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Al usar el Servicio, aceptas recibir avisos de la cuenta por correo y notificaciones de la app. Puedes desactivar las notificaciones en los ajustes de tu dispositivo o escribirnos a <b>support@gelfensteinfarm.com</b>."
+        }
+      ]
+    },
+    {
+      "id": "analysis",
+      "title": "3. Cronometraje e información",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "El Servicio registra los tiempos, los lapsos, las velocidades y las condiciones del clima de los trabajos de tus caballos. Los tiempos los tomas tú con tu teléfono, y el clima viene de un servicio de terceros; ambos pueden tener errores. Se ofrecen solo con fines informativos y de entrenamiento: no son un cronometraje oficial ni están certificados por ninguna autoridad hípica."
+        },
+        {
+          "type": "p",
+          "html": "Toda decisión sobre el entrenamiento, la compra o la venta de un caballo es responsabilidad tuya."
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "title": "4. Contenido",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Nuestro Servicio te permite publicar, enlazar, almacenar, compartir y poner a disposición de cualquier otra forma determinada información, textos, gráficos, videos u otro material (\"Contenido\"). Eres responsable del Contenido que publiques en el Servicio o a través de él, incluidas su legalidad, fiabilidad y pertinencia."
+        },
+        {
+          "type": "p",
+          "html": "Al publicar Contenido en el Servicio o a través de él, declaras y garantizas que: (i) el Contenido es tuyo (eres su propietario) o tienes el derecho de usarlo y el derecho de otorgarnos los derechos y la licencia previstos en estos Términos, y (ii) la publicación de tu Contenido en el Servicio o a través de él no viola los derechos de privacidad, derechos de publicidad, derechos de autor, derechos contractuales ni ningún otro derecho de cualquier persona o entidad. Nos reservamos el derecho de cancelar la cuenta de cualquier persona de quien se determine que infringe derechos de autor."
+        },
+        {
+          "type": "p",
+          "html": "Conservas todos tus derechos sobre el Contenido que envíes, publiques o muestres en el Servicio o a través de él, y eres responsable de proteger esos derechos. No asumimos responsabilidad por el Contenido que tú o un tercero publiquen en el Servicio. Al publicar Contenido, nos das una licencia limitada para guardarlo, procesarlo y mostrarlo, solo para prestarte el Servicio y para mostrarlo a las personas con quienes tú decidas compartirlo. Los archivos que marcas como privados no se muestran a otros usuarios; tus caballos y tus trabajos solo los ven los usuarios a quienes das acceso."
+        },
+        {
+          "type": "p",
+          "html": "Podemos retirar el Contenido que incumpla estos Términos o la ley."
+        },
+        {
+          "type": "p",
+          "html": "Además, el contenido propio del Servicio (los textos, los gráficos y el diseño) es propiedad de <b>Gelfenstein Farm</b> o se usa con permiso. Puedes consultarlo, descargarlo y compartirlo para tu uso personal con las funciones de la app, como los enlaces compartidos. No puedes copiarlo, volver a publicarlo, distribuirlo ni usarlo con fines comerciales fuera del Servicio sin nuestro permiso previo y por escrito."
+        }
+      ]
+    },
+    {
+      "id": "prohibited",
+      "title": "5. Usos prohibidos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Puedes usar el Servicio únicamente con fines lícitos y de conformidad con los Términos. Aceptas no usar el Servicio:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. De cualquier forma que viole cualquier ley o reglamento nacional o internacional aplicable."
+        },
+        {
+          "type": "p",
+          "html": "0.2. Con el fin de explotar o dañar a menores, o de intentar explotarlos o dañarlos, de cualquier forma, exponiéndolos a contenido inapropiado o de otro modo."
+        },
+        {
+          "type": "p",
+          "html": "0.3. Para transmitir, o procurar el envío de, cualquier material publicitario o promocional, incluido cualquier \"correo basura\", \"cadena de mensajes\", \"spam\" o cualquier otra solicitud similar."
+        },
+        {
+          "type": "p",
+          "html": "0.4. Para suplantar o intentar suplantar a la Compañía, a un empleado de la Compañía, a otro usuario o a cualquier otra persona o entidad."
+        },
+        {
+          "type": "p",
+          "html": "0.5. De cualquier forma que infrinja los derechos de otros, o que sea de cualquier forma ilegal, amenazante, fraudulenta o dañina, o en relación con cualquier propósito o actividad ilícita, ilegal, fraudulenta o dañina."
+        },
+        {
+          "type": "p",
+          "html": "0.6. Para realizar cualquier otra conducta que restrinja o impida a cualquier persona el uso o disfrute del Servicio, o que, según lo determinemos nosotros, pueda dañar u ofender a la Compañía o a los usuarios del Servicio, o exponerlos a responsabilidad."
+        },
+        {
+          "type": "p",
+          "html": "Además, aceptas no:"
+        },
+        {
+          "type": "p",
+          "html": "0.1. Usar el Servicio de cualquier manera que pueda inhabilitar, sobrecargar, dañar o deteriorar el Servicio, o interferir con el uso del Servicio por parte de cualquier otra persona, incluida su capacidad de realizar actividades en tiempo real a través del Servicio."
+        },
+        {
+          "type": "p",
+          "html": "0.2. Usar cualquier robot, araña u otro dispositivo, proceso o medio automático para acceder al Servicio con cualquier fin, incluido supervisar o copiar cualquier material del Servicio."
+        },
+        {
+          "type": "p",
+          "html": "0.3. Usar cualquier dispositivo, software o rutina que interfiera con el correcto funcionamiento del Servicio."
+        },
+        {
+          "type": "p",
+          "html": "0.4. Introducir cualquier virus, troyano, gusano, bomba lógica u otro material malicioso o tecnológicamente dañino."
+        },
+        {
+          "type": "p",
+          "html": "0.5. Intentar obtener acceso no autorizado a cualquier parte del Servicio, al servidor en el que se almacena el Servicio o a cualquier servidor, computadora o base de datos conectados al Servicio, o interferir con ellos, dañarlos o interrumpirlos."
+        },
+        {
+          "type": "p",
+          "html": "0.6. Atacar el Servicio mediante un ataque de denegación de servicio o un ataque distribuido de denegación de servicio."
+        },
+        {
+          "type": "p",
+          "html": "0.7. Realizar cualquier acción que pueda dañar o falsear la calificación de la Compañía."
+        },
+        {
+          "type": "p",
+          "html": "0.8. Intentar de cualquier otro modo interferir con el correcto funcionamiento del Servicio."
+        }
+      ]
+    },
+    {
+      "id": "analytics",
+      "title": "6. Analítica",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "No usamos servicios de analítica ni de publicidad de terceros para supervisar el uso del Servicio."
+        }
+      ]
+    },
+    {
+      "id": "minors",
+      "title": "7. Prohibición de uso por menores",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "El Servicio está destinado únicamente al acceso y uso por parte de personas de al menos dieciocho (18) años de edad. Al acceder al Servicio o usarlo, garantizas y declaras que tienes al menos dieciocho (18) años de edad y que cuentas con plena autoridad, derecho y capacidad para celebrar este acuerdo y cumplir todos los términos y condiciones de los Términos. Si no tienes al menos dieciocho (18) años de edad, tienes prohibido tanto el acceso al Servicio como su uso."
+        }
+      ]
+    },
+    {
+      "id": "accounts",
+      "title": "8. Cuentas",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Al crear una cuenta con nosotros, garantizas que eres mayor de 18 años y que la información que nos proporcionas es exacta, completa y actual en todo momento. La información inexacta, incompleta u obsoleta puede dar lugar a la cancelación inmediata de tu cuenta en el Servicio."
+        },
+        {
+          "type": "p",
+          "html": "Eres responsable de mantener la confidencialidad de tu cuenta y contraseña, lo que incluye, entre otras cosas, restringir el acceso a tu computadora o cuenta. Aceptas asumir la responsabilidad de todas y cada una de las actividades o acciones que ocurran bajo tu cuenta o contraseña, ya sea que tu contraseña corresponda a nuestro Servicio o a un servicio de terceros. Debes notificarnos de inmediato en cuanto tengas conocimiento de cualquier violación de seguridad o uso no autorizado de tu cuenta."
+        },
+        {
+          "type": "p",
+          "html": "No puedes usar como nombre de usuario el nombre de otra persona o entidad, o un nombre que no esté legalmente disponible para su uso, ni un nombre o marca sujetos a derechos de otra persona o entidad distinta de ti, sin la debida autorización. No puedes usar como nombre de usuario ningún nombre que sea ofensivo, vulgar u obsceno."
+        },
+        {
+          "type": "p",
+          "html": "Tu cuenta puede usarse en un número limitado de dispositivos a la vez, y las funciones del Servicio pueden cambiar. Los enlaces que compartes los puede abrir cualquiera que los tenga mientras estén vigentes; eres responsable de los enlaces que compartes."
+        },
+        {
+          "type": "p",
+          "html": "Podemos negar el servicio, cancelar cuentas o retirar contenido cuando se incumplan estos Términos, como se explica en la sección 16."
+        }
+      ]
+    },
+    {
+      "id": "intellectual",
+      "title": "9. Propiedad intelectual",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "El Servicio y su contenido original (excluido el Contenido proporcionado por los usuarios), sus características y su funcionalidad son y seguirán siendo propiedad exclusiva de <b>Gelfenstein Farm</b> y de sus licenciantes. El Servicio está protegido por las leyes de derechos de autor, de marcas y otras leyes de los Estados Unidos y de países extranjeros. Nuestras marcas no pueden usarse en relación con ningún producto o servicio sin el consentimiento previo por escrito de <b>Gelfenstein Farm</b>."
+        }
+      ]
+    },
+    {
+      "id": "copyright",
+      "title": "10. Política de derechos de autor",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Respetamos los derechos de propiedad intelectual de terceros. Nuestra política es responder a cualquier reclamación de que el Contenido publicado en el Servicio infringe los derechos de autor u otros derechos de propiedad intelectual (\"Infracción\") de cualquier persona o entidad."
+        },
+        {
+          "type": "p",
+          "html": "Si eres titular de derechos de autor, o estás autorizado para actuar en nombre de uno, y crees que la obra protegida por derechos de autor ha sido copiada de una forma que constituye una infracción de derechos de autor, envía tu reclamación por correo electrónico a <b>support@gelfensteinfarm.com</b>, con el asunto: \"Infracción de derechos de autor\"., e incluye en tu reclamación una descripción detallada de la supuesta Infracción, según se detalla más abajo, en \"Aviso DMCA y procedimiento para reclamaciones por infracción de derechos de autor\"."
+        },
+        {
+          "type": "p",
+          "html": "Se te podrá responsabilizar por daños y perjuicios (incluidos los costos y honorarios de abogados) por declaraciones falsas o reclamaciones de mala fe sobre la infracción de tus derechos de autor por cualquier Contenido que se encuentre en el Servicio o a través de él."
+        }
+      ]
+    },
+    {
+      "id": "dmca",
+      "title": "11. Aviso DMCA y procedimiento para reclamaciones por infracción de derechos de autor",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Puedes presentar una notificación de conformidad con la Digital Millennium Copyright Act (DMCA) proporcionando por escrito a nuestro Agente de Derechos de Autor la siguiente información (consulta 17 U.S.C 512(c)(3) para más detalles):"
+        },
+        {
+          "type": "p",
+          "html": "0.1. una firma electrónica o física de la persona autorizada para actuar en nombre del titular del interés sobre los derechos de autor;"
+        },
+        {
+          "type": "p",
+          "html": "0.2. una descripción de la obra protegida por derechos de autor que afirmas que ha sido infringida, incluida la URL (es decir, la dirección de la página web) de la ubicación donde se encuentra la obra protegida o una copia de la obra protegida;"
+        },
+        {
+          "type": "p",
+          "html": "0.3. la identificación de la URL u otra ubicación específica en el Servicio donde se encuentra el material que afirmas que es infractor;"
+        },
+        {
+          "type": "p",
+          "html": "0.4. tu dirección, número de teléfono y dirección de correo electrónico;"
+        },
+        {
+          "type": "p",
+          "html": "0.5. una declaración tuya de que crees de buena fe que el uso en disputa no está autorizado por el titular de los derechos de autor, su agente o la ley;"
+        },
+        {
+          "type": "p",
+          "html": "0.6. una declaración tuya, hecha bajo pena de perjurio, de que la información anterior contenida en tu aviso es exacta y de que eres el titular de los derechos de autor o estás autorizado para actuar en nombre del titular de los derechos de autor."
+        },
+        {
+          "type": "p",
+          "html": "Puedes comunicarte con nuestro Agente de Derechos de Autor por correo electrónico en <b>support@gelfensteinfarm.com</b>."
+        }
+      ]
+    },
+    {
+      "id": "feedback",
+      "title": "12. Reporte de errores y comentarios",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Puedes proporcionarnos, ya sea directamente en <b>support@gelfensteinfarm.com</b> o mediante sitios y herramientas de terceros, información y comentarios sobre errores, sugerencias de mejora, ideas, problemas, quejas y otros asuntos relacionados con nuestro Servicio (\"Comentarios\"). Reconoces y aceptas que: (i) no conservarás, adquirirás ni harás valer ningún derecho de propiedad intelectual ni ningún otro derecho, título o interés sobre los Comentarios; (ii) la Compañía puede tener ideas de desarrollo similares a los Comentarios; (iii) los Comentarios no contienen información confidencial ni información de propiedad exclusiva tuya ni de ningún tercero; y (iv) la Compañía no tiene ninguna obligación de confidencialidad con respecto a los Comentarios. En caso de que la transferencia de la propiedad de los Comentarios no sea posible debido a leyes imperativas aplicables, otorgas a la Compañía y a sus afiliadas un derecho no exclusivo, transferible, irrevocable, gratuito, sublicenciable, ilimitado y perpetuo de usar (lo que incluye copiar, modificar, crear obras derivadas, publicar, distribuir y comercializar) los Comentarios de cualquier manera y con cualquier fin."
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "title": "13. Enlaces a otros sitios web",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Nuestro Servicio puede contener enlaces a sitios web o servicios de terceros que no son propiedad de <b>Gelfenstein Farm</b> ni están controlados por ella."
+        },
+        {
+          "type": "p",
+          "html": "<b>Gelfenstein Farm</b> no tiene control sobre el contenido, las políticas de privacidad ni las prácticas de ningún sitio web o servicio de terceros, ni asume responsabilidad alguna por ellos. No garantizamos las ofertas de ninguna de estas entidades o personas ni de sus sitios web."
+        },
+        {
+          "type": "p",
+          "html": "RECONOCES Y ACEPTAS QUE LA COMPAÑÍA NO SERÁ RESPONSABLE, DIRECTA NI INDIRECTAMENTE, DE NINGÚN DAÑO O PÉRDIDA CAUSADOS, O PRESUNTAMENTE CAUSADOS, POR EL USO DE CUALQUIER CONTENIDO, BIEN O SERVICIO DISPONIBLE EN DICHOS SITIOS WEB O SERVICIOS DE TERCEROS O A TRAVÉS DE ELLOS, O POR LA CONFIANZA DEPOSITADA EN ELLOS, O EN RELACIÓN CON DICHO USO O CONFIANZA."
+        },
+        {
+          "type": "p",
+          "html": "TE RECOMENDAMOS ENCARECIDAMENTE LEER LOS TÉRMINOS DE SERVICIO Y LAS POLÍTICAS DE PRIVACIDAD DE CUALQUIER SITIO WEB O SERVICIO DE TERCEROS QUE VISITES."
+        }
+      ]
+    },
+    {
+      "id": "warranty",
+      "title": "14. Exclusión de garantías",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "LA COMPAÑÍA PRESTA ESTOS SERVICIOS \"TAL CUAL\" Y \"SEGÚN DISPONIBILIDAD\". LA COMPAÑÍA NO OFRECE DECLARACIONES NI GARANTÍAS DE NINGÚN TIPO, EXPRESAS O IMPLÍCITAS, EN CUANTO AL FUNCIONAMIENTO DE SUS SERVICIOS O A LA INFORMACIÓN, EL CONTENIDO O LOS MATERIALES INCLUIDOS EN ELLOS. ACEPTAS EXPRESAMENTE QUE EL USO DE ESTOS SERVICIOS, DE SU CONTENIDO Y DE CUALQUIER SERVICIO O ARTÍCULO QUE OBTENGAS DE NOSOTROS ES BAJO TU EXCLUSIVO RIESGO."
+        },
+        {
+          "type": "p",
+          "html": "NI LA COMPAÑÍA NI NINGUNA PERSONA ASOCIADA CON LA COMPAÑÍA OFRECEN GARANTÍA O DECLARACIÓN ALGUNA RESPECTO DE LA INTEGRIDAD, SEGURIDAD, FIABILIDAD, CALIDAD, EXACTITUD O DISPONIBILIDAD DE LOS SERVICIOS. SIN LIMITAR LO ANTERIOR, NI LA COMPAÑÍA NI NINGUNA PERSONA ASOCIADA CON LA COMPAÑÍA DECLARA NI GARANTIZA QUE LOS SERVICIOS, SU CONTENIDO O CUALQUIER SERVICIO O ARTÍCULO OBTENIDO A TRAVÉS DE LOS SERVICIOS SERÁN EXACTOS, FIABLES, LIBRES DE ERRORES O ININTERRUMPIDOS, QUE LOS DEFECTOS SERÁN CORREGIDOS, QUE LOS SERVICIOS O EL SERVIDOR QUE LOS PONE A DISPOSICIÓN ESTÁN LIBRES DE VIRUS U OTROS COMPONENTES DAÑINOS, O QUE LOS SERVICIOS O CUALQUIER SERVICIO O ARTÍCULO OBTENIDO A TRAVÉS DE LOS SERVICIOS SATISFARÁN DE OTRO MODO TUS NECESIDADES O EXPECTATIVAS."
+        },
+        {
+          "type": "p",
+          "html": "POR MEDIO DEL PRESENTE, LA COMPAÑÍA RENUNCIA A TODA GARANTÍA DE CUALQUIER TIPO, YA SEA EXPRESA O IMPLÍCITA, LEGAL O DE OTRO TIPO, INCLUIDAS, ENTRE OTRAS, LAS GARANTÍAS DE COMERCIABILIDAD, NO INFRACCIÓN E IDONEIDAD PARA UN FIN PARTICULAR."
+        },
+        {
+          "type": "p",
+          "html": "LO ANTERIOR NO AFECTA A NINGUNA GARANTÍA QUE NO PUEDA EXCLUIRSE NI LIMITARSE CONFORME A LA LEY APLICABLE."
+        }
+      ]
+    },
+    {
+      "id": "liability",
+      "title": "15. Limitación de responsabilidad",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "SALVO EN LA MEDIDA EN QUE LA LEY LO PROHÍBA, NOS EXIMIRÁS DE RESPONSABILIDAD, A NOSOTROS Y A NUESTROS FUNCIONARIOS, DIRECTORES, EMPLEADOS Y AGENTES, POR CUALQUIER DAÑO INDIRECTO, PUNITIVO, ESPECIAL, INCIDENTAL O CONSECUENTE, CUALQUIERA QUE SEA SU ORIGEN (INCLUIDOS LOS HONORARIOS DE ABOGADOS Y TODOS LOS COSTOS Y GASTOS RELACIONADOS CON LITIGIOS Y ARBITRAJES, O EN JUICIO O EN APELACIÓN, SI LOS HUBIERA, SE INICIE O NO UN LITIGIO O ARBITRAJE), YA SEA EN UNA ACCIÓN CONTRACTUAL, POR NEGLIGENCIA U OTRA ACCIÓN EXTRACONTRACTUAL, O QUE SURJA DE ESTE ACUERDO O EN RELACIÓN CON ÉL, INCLUIDA, SIN LIMITACIÓN, CUALQUIER RECLAMACIÓN POR LESIONES PERSONALES O DAÑOS MATERIALES, DERIVADA DE ESTE ACUERDO Y DE CUALQUIER VIOLACIÓN POR TU PARTE DE CUALQUIER LEY, ESTATUTO, NORMA O REGLAMENTO FEDERAL, ESTATAL O LOCAL, AUN CUANDO SE HAYA ADVERTIDO PREVIAMENTE A LA COMPAÑÍA DE LA POSIBILIDAD DE DICHO DAÑO. SALVO EN LA MEDIDA EN QUE LA LEY LO PROHÍBA, SI SE DETERMINA QUE EXISTE RESPONSABILIDAD POR PARTE DE LA COMPAÑÍA, ESTA SE LIMITARÁ AL MONTO PAGADO POR LOS PRODUCTOS O SERVICIOS, Y EN NINGÚN CASO HABRÁ LUGAR A DAÑOS CONSECUENTES O PUNITIVOS. ALGUNOS ESTADOS NO PERMITEN LA EXCLUSIÓN O LIMITACIÓN DE LOS DAÑOS PUNITIVOS, INCIDENTALES O CONSECUENTES, POR LO QUE LA LIMITACIÓN O EXCLUSIÓN ANTERIOR PODRÍA NO APLICARSE EN TU CASO."
+        }
+      ]
+    },
+    {
+      "id": "termination",
+      "title": "16. Terminación",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Podemos suspender o cancelar tu cuenta si incumples estos Términos, o si es necesario para proteger la seguridad del Servicio o de sus usuarios. Cuando sea razonable, te avisaremos antes y te explicaremos el motivo."
+        },
+        {
+          "type": "p",
+          "html": "Puedes borrar tu cuenta en cualquier momento desde la app, en Más → «Borrar cuenta», o siguiendo las instrucciones de nuestra página de borrado de cuenta. Lo que se borra se explica en nuestra Política de Privacidad."
+        },
+        {
+          "type": "p",
+          "html": "Todas las disposiciones de los Términos que por su naturaleza deban subsistir tras la terminación subsistirán tras ella, incluidas, sin limitación, las disposiciones sobre propiedad, las exclusiones de garantía, la indemnización y las limitaciones de responsabilidad."
+        }
+      ]
+    },
+    {
+      "id": "governing",
+      "title": "17. Ley aplicable",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Estos Términos se regirán e interpretarán de conformidad con las leyes del estado de Florida, Estados Unidos, sin tener en cuenta sus disposiciones sobre conflicto de leyes."
+        },
+        {
+          "type": "p",
+          "html": "Estos Términos se publican en inglés y en español. Si hay diferencias entre las dos versiones, prevalece la versión en inglés."
+        },
+        {
+          "type": "p",
+          "html": "El hecho de que no hagamos valer cualquier derecho o disposición de estos Términos no se considerará una renuncia a dichos derechos. Si un tribunal declara inválida o inaplicable cualquier disposición de estos Términos, las disposiciones restantes de estos Términos seguirán vigentes. Estos Términos constituyen el acuerdo completo entre nosotros con respecto a nuestro Servicio y sustituyen y reemplazan cualquier acuerdo previo que pudiéramos haber tenido entre nosotros con respecto al Servicio."
+        }
+      ]
+    },
+    {
+      "id": "changes",
+      "title": "18. Cambios en el Servicio",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Nos reservamos el derecho de retirar o modificar nuestro Servicio, y cualquier servicio o material que proporcionemos a través del Servicio, a nuestra entera discreción y sin previo aviso. No seremos responsables si, por cualquier motivo, todo o parte del Servicio no está disponible en cualquier momento o durante cualquier período. De vez en cuando, podemos restringir a los usuarios, incluidos los usuarios registrados, el acceso a algunas partes del Servicio o a todo el Servicio."
+        }
+      ]
+    },
+    {
+      "id": "amendments",
+      "title": "19. Modificaciones de los Términos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Podemos modificar los Términos publicando la versión modificada en esta página. Si el cambio es importante, te avisaremos en la app o por correo antes de que entre en vigor."
+        },
+        {
+          "type": "p",
+          "html": "Si sigues usando el Servicio después de que los cambios entren en vigor, aceptas los Términos revisados. Si no estás de acuerdo con ellos, puedes dejar de usar el Servicio y borrar tu cuenta."
+        }
+      ]
+    },
+    {
+      "id": "waiver",
+      "title": "20. Renuncia y divisibilidad",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Ninguna renuncia por parte de la Compañía a cualquier término o condición establecidos en los Términos se considerará una renuncia adicional o continuada a dicho término o condición ni una renuncia a cualquier otro término o condición, y el hecho de que la Compañía no haga valer un derecho o disposición conforme a los Términos no constituirá una renuncia a dicho derecho o disposición."
+        },
+        {
+          "type": "p",
+          "html": "Si un tribunal u otro órgano jurisdiccional competente declara inválida, ilegal o inaplicable por cualquier motivo cualquier disposición de los Términos, dicha disposición se eliminará o se limitará en la medida mínima necesaria para que las disposiciones restantes de los Términos sigan en plena vigencia y efecto."
+        }
+      ]
+    },
+    {
+      "id": "acknowledgement",
+      "title": "21. Reconocimiento",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "AL USAR EL SERVICIO U OTROS SERVICIOS QUE PROPORCIONAMOS, RECONOCES QUE HAS LEÍDO ESTOS TÉRMINOS DE SERVICIO Y ACEPTAS QUEDAR OBLIGADO POR ELLOS."
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "title": "22. Contáctanos",
+      "blocks": [
+        {
+          "type": "p",
+          "html": "Envía tus comentarios, observaciones y solicitudes de soporte técnico por correo electrónico a: <b>support@gelfensteinfarm.com</b>."
+        }
+      ]
+    }
+  ]
+}
