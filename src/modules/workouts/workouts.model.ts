@@ -93,6 +93,8 @@ export type WorkoutChangeRow = {
   // El trabajo de la fila (para `removed`, el de la baja).
   idWorkout: string;
   reason: 'workout' | 'comment' | null;
+  // La baja de un comentario: su id.
+  idComment?: string | null;
 };
 
 export type Cursor = { at: string; kind: string; id: string };

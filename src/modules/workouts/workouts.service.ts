@@ -223,7 +223,7 @@ export class WorkoutsService implements ChangeSource {
     for (const row of typed) {
       const head = { kind: row.kind, id: row.id, at: row.at };
       if (row.kind === 'removed') {
-        out.set(row, { ...head, idWorkout: row.idWorkout, reason: row.reason });
+        out.set(row, { ...head, idWorkout: row.idWorkout, reason: row.reason, ...(row.reason === 'comment' ? { idComment: row.idComment ?? null } : {}) });
       } else if (row.kind === 'workout') {
         const context = contexts.get(row.idWorkout);
         out.set(row, context ? { ...head, ...workoutView(context, idUser) } : null);

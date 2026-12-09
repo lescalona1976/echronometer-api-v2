@@ -298,9 +298,13 @@ try {
   check('4.4 comentarios', 'visible: el Owner lo recibe', 'lo vi bien', (await commentFor(O))?.comments);
   check('4.4 comentarios', 'uno por persona', 1, await total('SELECT COUNT(*) FROM workoutcomment WHERE idWorkout = ? AND idUser = ?', [W2, G.id]));
   const cursorBefore = (await syncAll(O.token)).cursor;
+  const guestCommentId = (await one('SELECT id FROM workoutcomment WHERE idWorkout = ? AND idUser = ?', [W2, G.id]))?.id;
   record('4.4 comentarios', 'el Guest borra su comentario', '200', await call('DELETE', `/workouts/${W2}/comments/me`, undefined, G.token));
   await settle();
-  check('4.4 comentarios', 'al Owner le llega la baja del comentario', 'comment', (await syncAll(O.token, cursorBefore)).changes.find((change) => change.kind === 'removed' && change.idWorkout === W2)?.reason);
+  const commentRemoval = (await syncAll(O.token, cursorBefore)).changes.find((change) => change.kind === 'removed' && change.idWorkout === W2);
+  check('4.4 comentarios', 'al Owner le llega la baja del comentario', 'comment', commentRemoval?.reason);
+  // 8-Dic, al construir la app: la baja dice cuál comentario, para que el teléfono lo quite.
+  check('4.4 comentarios', 'la baja trae el id del comentario', guestCommentId, commentRemoval?.idComment);
 
   // 4.7 Compartir por enlace. W1: del Trainer, con una foto pública y un audio privado.
   const SHARE = { photos: true, audios: true, details: true };

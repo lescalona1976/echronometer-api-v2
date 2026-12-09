@@ -37,21 +37,21 @@ const WORKOUT_COLUMNS = `w.id, w.idHorse, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s
 
 // Los cambios de un usuario (4.1): trabajos y comentarios que ve, y sus bajas. La hora de un trabajo es la mayor de la del
 // trabajo, la de mi acceso (cuando mi ventana crece) y la de mis marcas. Margen de 2 segundos, como Caballos.
-const CHANGES = `SELECT c.kind, c.id, c.idWorkout, c.entity, UNIX_TIMESTAMP(c.at) AS atTs,
+const CHANGES = `SELECT c.kind, c.id, c.idWorkout, c.entity, c.entityId, UNIX_TIMESTAMP(c.at) AS atTs,
     DATE_FORMAT(c.at, '%Y-%m-%d %H:%i:%s.%f') AS atKey
   FROM (
-    SELECT 'workout' AS kind, w.id AS id, w.id AS idWorkout, NULL AS entity,
+    SELECT 'workout' AS kind, w.id AS id, w.id AS idWorkout, NULL AS entity, NULL AS entityId,
            GREATEST(w.updatedAt, COALESCE(uh.updatedAt, w.updatedAt), COALESCE(m.at, w.updatedAt)) AS at
       FROM workout w ${HORSE_JOIN}
       LEFT JOIN (SELECT idWorkout, MAX(updatedAt) AS at FROM userhorseworkout WHERE idUser = ? GROUP BY idWorkout) m ON m.idWorkout = w.id
      WHERE ${VISIBLE}
     UNION ALL
-    SELECT 'comment', wc.id, wc.idWorkout, NULL, GREATEST(wc.updatedAt, COALESCE(uh.updatedAt, wc.updatedAt))
+    SELECT 'comment', wc.id, wc.idWorkout, NULL, NULL, GREATEST(wc.updatedAt, COALESCE(uh.updatedAt, wc.updatedAt))
       FROM workoutcomment wc JOIN workout w ON w.id = wc.idWorkout ${HORSE_JOIN}
      WHERE ${VISIBLE}
     UNION ALL
     SELECT 'removed', LPAD(t.id, 20, '0'),
-           IF(t.entity = 'workout', t.entityId, JSON_UNQUOTE(JSON_EXTRACT(t.payload, '$.idWorkout'))), t.entity, t.deletedAt
+           IF(t.entity = 'workout', t.entityId, JSON_UNQUOTE(JSON_EXTRACT(t.payload, '$.idWorkout'))), t.entity, t.entityId, t.deletedAt
       FROM sync_tombstone t
      WHERE t.idUser = ? AND t.entity IN ('workout', 'workoutcomment')
   ) c
@@ -341,6 +341,8 @@ export class WorkoutsRepository implements WorkoutsStore {
       atKey: String(row.atKey),
       idWorkout: String(row.idWorkout ?? ''),
       reason: row.kind === 'removed' ? (row.entity === 'workout' ? 'workout' : 'comment') : null,
+      // La baja de un comentario dice cuál: sin esto, el teléfono no sabría cuál quitar (8-Dic, al construir la app).
+      idComment: row.kind === 'removed' && row.entity !== 'workout' ? String(row.entityId ?? '') : null,
     }));
   }
 
