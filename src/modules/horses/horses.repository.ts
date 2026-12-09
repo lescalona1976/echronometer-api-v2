@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { Db } from '../../core/db.js';
 import {
+  type MediaUpdate,
   HORSE_FIELDS,
   compareUsers,
   shareOutcome,
@@ -165,6 +166,22 @@ export class HorsesRepository implements HorsesStore {
       [...columns.map((field) => fields[field]), idUser, idHorse, baseVersion],
     );
     return result.affectedRows === 1;
+  }
+
+  // La foto: la fila bloqueada mientras se decide, así dos subidas a la vez no se pisan.
+  async updateMedia(idUser: string, idHorse: string, update: MediaUpdate): Promise<boolean> {
+    return this.inTransaction(async (connection) => {
+      const [rows] = await connection.query<RowDataPacket[]>('SELECT media FROM horse WHERE id = ? FOR UPDATE', [idHorse]);
+      if (rows.length === 0) return false;
+      const next = update(parseJson(rows[0]!.media));
+      if (next === null) return false;
+      await connection.query('UPDATE horse SET media = ?, updatedBy = ?, version = version + 1 WHERE id = ?', [
+        JSON.stringify(next),
+        idUser,
+        idHorse,
+      ]);
+      return true;
+    });
   }
 
   // `registerDate = registerDate`: su ON UPDATE no la pisa.

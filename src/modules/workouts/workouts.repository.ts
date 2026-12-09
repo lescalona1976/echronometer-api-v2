@@ -1,5 +1,6 @@
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { Db } from '../../core/db.js';
+import type { MediaUpdate } from '../horses/horses.model.js';
 import {
   ZERO_HORSE,
   type CommentRecord,
@@ -207,6 +208,22 @@ export class WorkoutsRepository implements WorkoutsStore {
         await connection.query('UPDATE userhorseworkout SET idHorse = ? WHERE idWorkout = ?', [write.idHorse, idWorkout]);
         await this.shareWithHorse(connection, idUser, idWorkout, write.idHorse);
       }
+      return true;
+    });
+  }
+
+  // 4.6: la lista de archivos, con la fila bloqueada mientras se decide.
+  async updateMedia(idUser: string, idWorkout: string, update: MediaUpdate): Promise<boolean> {
+    return this.inTransaction(async (connection) => {
+      const [rows] = await connection.query<RowDataPacket[]>('SELECT media FROM workout WHERE id = ? FOR UPDATE', [idWorkout]);
+      if (rows.length === 0) return false;
+      const next = update(parseJson(rows[0]!.media));
+      if (next === null) return false;
+      await connection.query('UPDATE workout SET media = ?, updatedBy = ?, version = version + 1 WHERE id = ?', [
+        JSON.stringify(next),
+        idUser,
+        idWorkout,
+      ]);
       return true;
     });
   }

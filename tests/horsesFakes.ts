@@ -5,6 +5,7 @@ import { authenticate } from '../src/middleware/authenticate.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import type { AuthRepository } from '../src/modules/auth/auth.repository.js';
 import {
+  type MediaUpdate,
   HORSE_FIELDS,
   compareUsers,
   shareOutcome,
@@ -124,6 +125,15 @@ export class FakeHorsesStore implements HorsesStore {
     horse.updatedBy = idUser;
     horse.version += 1;
     horse.updatedAt = this.iso();
+    return true;
+  }
+
+  async updateMedia(idUser: string, idHorse: string, update: MediaUpdate) {
+    const horse = this.horses.get(idHorse);
+    if (!horse) return false;
+    const next = update(horse.media);
+    if (next === null) return false;
+    Object.assign(horse, { media: next, updatedBy: idUser, version: horse.version + 1 });
     return true;
   }
 

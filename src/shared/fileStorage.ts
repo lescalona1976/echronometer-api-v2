@@ -1,3 +1,7 @@
+import { DeleteObjectCommand, HeadObjectCommand, PutObjectAclCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Logger } from 'pino';
+import type { Config } from '../core/config.js';
 import { AppError } from '../core/errors.js';
 import { MESSAGES } from './messages.js';
 
@@ -7,6 +11,8 @@ export type StoredObject = { size: number; contentType: string };
 // sustituye en las pruebas.
 export type FileStore = {
   readonly uploadsEnabled: boolean;
+  // La URL pública de una clave, la que guarda `workout.media` para la 2.3.1.
+  publicUrl(key: string): string;
   presignPut(key: string, contentType: string, size: number, expiresInSeconds: number): Promise<string>;
   head(key: string): Promise<StoredObject | null>;
   makePublic(key: string): Promise<void>;
@@ -15,24 +21,93 @@ export type FileStore = {
 
 const unavailable = () => new AppError('STORAGE_UNAVAILABLE', MESSAGES.STORAGE_UNAVAILABLE);
 
-// Sin almacenamiento real todavía (02-MAS, 3.7, abierto 1): nada se sube a Spaces sin el sí de Luis. Las subidas
-// responden 503 y no se borra ningún archivo.
-export class UnavailableFileStore implements FileStore {
-  readonly uploadsEnabled = false;
+// El SDK añade por omisión una suma de comprobación calculada sobre un cuerpo vacío al firmar, que no coincidiría con el archivo
+// que sube la app. Spaces no la necesita (eAuction, ensayo del 5-Nov-2026).
+const CHECKSUMS = { requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' } as const;
 
-  async presignPut(): Promise<string> {
-    throw unavailable();
+type StorageClient = Pick<S3Client, 'send'>;
+
+// Spaces, de `FileStorage` de eAuction 2.0, sin la réplica: el bucket de la 2.3.1 no tiene copia. Sin llave, todo responde
+// 503 (`uploadsEnabled` falso). El borrado solo con `SPACES_DELETE_ENABLED`: mientras viva la 2.3.1, nada se borra del bucket
+// (04-TRABAJOS, 4.5); con él apagado, borrar solo se anota.
+export class SpacesFileStore implements FileStore {
+  private readonly client: StorageClient | null;
+  readonly uploadsEnabled: boolean;
+
+  constructor(
+    private readonly config: Config['spaces'],
+    private readonly logger: Logger,
+    client?: StorageClient,
+  ) {
+    this.uploadsEnabled = Boolean(client) || Boolean(config.key && config.secret);
+    this.client =
+      client ??
+      (this.uploadsEnabled
+        ? new S3Client({
+            endpoint: config.endpoint,
+            region: 'us-east-1',
+            credentials: { accessKeyId: config.key, secretAccessKey: config.secret },
+            ...CHECKSUMS,
+          })
+        : null);
   }
 
-  async head(): Promise<StoredObject | null> {
-    throw unavailable();
+  publicUrl(key: string): string {
+    return `${this.config.publicOrigin}/${key}`;
   }
 
-  async makePublic(): Promise<void> {
-    throw unavailable();
+  // Enlace de subida directa. Quedan firmados el tamaño y el tipo: si la app sube otra cosa, Spaces la rechaza. El objeto nace
+  // privado; se hace público al confirmar, después de verificarlo.
+  async presignPut(key: string, contentType: string, size: number, expiresInSeconds: number): Promise<string> {
+    const client = this.require();
+    return getSignedUrl(
+      client as S3Client,
+      new PutObjectCommand({ Bucket: this.config.bucket, Key: key, ContentType: contentType, ContentLength: size }),
+      { expiresIn: expiresInSeconds, signableHeaders: new Set(['content-type']) },
+    );
   }
 
-  async deleteKeys(): Promise<void> {
-    throw unavailable();
+  async head(key: string): Promise<StoredObject | null> {
+    const client = this.require();
+    try {
+      const object = await client.send(new HeadObjectCommand({ Bucket: this.config.bucket, Key: key }));
+      return { size: Number(object.ContentLength ?? 0), contentType: String(object.ContentType ?? '') };
+    } catch (error) {
+      if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
+      this.logger.error({ err: error }, 'File lookup failed');
+      throw unavailable();
+    }
+  }
+
+  // Mientras conviva la 2.3.1, que arma URL públicas, lo confirmado se publica (como eAuction con su 1.0).
+  async makePublic(key: string): Promise<void> {
+    const client = this.require();
+    try {
+      await client.send(new PutObjectAclCommand({ Bucket: this.config.bucket, Key: key, ACL: 'public-read' }));
+    } catch (error) {
+      this.logger.error({ err: error }, 'File publish failed');
+      throw unavailable();
+    }
+  }
+
+  // Borrar un archivo que ya no existe no es un error: repetir es seguro.
+  async deleteKeys(keys: string[]): Promise<void> {
+    if (keys.length === 0) return;
+    if (!this.config.deleteEnabled) {
+      this.logger.warn({ files: keys.length }, 'File deletion disabled, files kept');
+      return;
+    }
+    const client = this.require();
+    try {
+      for (const key of keys) await client.send(new DeleteObjectCommand({ Bucket: this.config.bucket, Key: key }));
+    } catch (error) {
+      this.logger.error({ err: error }, 'File deletion failed');
+      throw unavailable();
+    }
+  }
+
+  private require(): StorageClient {
+    if (!this.client) throw unavailable();
+    return this.client;
   }
 }

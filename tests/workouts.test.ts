@@ -30,6 +30,7 @@ import { WorkoutsService } from '../src/modules/workouts/workouts.service.js';
 import { mergeSorted } from '../src/shared/syncSources.js';
 import { fcmMessage, isFid } from '../src/shared/push.js';
 import type { AuthRepository } from '../src/modules/auth/auth.repository.js';
+import type { MediaUpdate } from '../src/modules/horses/horses.model.js';
 
 // 04-TRABAJOS, sección 10: las reglas puras y el servicio. Las consultas reales (la ventana, el reparto, las bajas y la
 // transacción) las certifica scripts/certify-workouts.mjs contra echronometer_test.
@@ -194,6 +195,14 @@ class FakeStore implements WorkoutsStore {
     Object.assign(found.record, write.fields, { updatedBy: idUser, version: baseVersion + 1 });
     if (write.idHorse !== undefined) found.record.idHorse = write.idHorse;
     if (write.laps) found.laps = write.laps;
+    return true;
+  }
+  async updateMedia(idUser: string, idWorkout: string, update: MediaUpdate) {
+    const found = this.workouts.get(idWorkout);
+    if (!found) return false;
+    const next = update(found.record.media);
+    if (next === null) return false;
+    Object.assign(found.record, { media: next, updatedBy: idUser, version: found.record.version + 1 });
     return true;
   }
   async setMarks(idUser: string, idWorkout: string, marks: { isFavorite?: boolean; isNew?: boolean }) {

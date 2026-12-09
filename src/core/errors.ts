@@ -37,7 +37,9 @@ export type ErrorCode =
   | 'WORKOUT_NOT_FOUND'
   | 'PARENT_NOT_FOUND'
   | 'LAPS_LOCKED'
-  | 'HORSE_LOCKED';
+  | 'HORSE_LOCKED'
+  // Tramo de archivos (360 de archivos, 9-Dic).
+  | 'FILE_NOT_FOUND';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -88,6 +90,8 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   LAPS_LOCKED: 409,
   // El caballo solo se asigna a un trabajo que no tiene.
   HORSE_LOCKED: 409,
+  // El archivo no está en la lista del trabajo.
+  FILE_NOT_FOUND: 404,
 };
 
 export class AppError extends Error {

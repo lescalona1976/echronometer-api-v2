@@ -100,6 +100,9 @@ export type RemoveResult = 'removed' | 'absent' | 'lastOwner';
 export type SetAccessResult = 'changed' | 'same' | 'absent' | 'lastOwner';
 
 // Lo que el servicio necesita de la base. Lo cumplen el repositorio de MySQL y el doble en memoria.
+// Recibe la lista actual tal como está en la base; devuelve la nueva, o null para no escribir.
+export type MediaUpdate = (current: unknown) => unknown[] | null;
+
 export interface HorsesStore {
   findHorse(idHorse: string): Promise<HorseRecord | null>;
   findAccess(idUser: string, idHorse: string): Promise<AccessRecord | null>;
@@ -108,6 +111,9 @@ export interface HorsesStore {
   // Solo si la versión sigue siendo `baseVersion`; false si alguien escribió antes.
   updateHorse(idUser: string, idHorse: string, baseVersion: number, fields: HorseFields): Promise<boolean>;
   updateMarks(idUser: string, idHorse: string, marks: { isFavorite?: boolean; isNew?: boolean }): Promise<void>;
+  // La foto (360 de archivos): lee `media` bloqueada para escritura, la pasa por `update` y, si devuelve una lista, la guarda y sube
+  // la versión. false si el caballo no está o `update` no cambió nada.
+  updateMedia(idUser: string, idHorse: string, update: MediaUpdate): Promise<boolean>;
   // Quita un acceso, con su lista de trabajos y su baja, en una transacción. Nunca quita al último Owner.
   removeAccess(idUser: string, idHorse: string): Promise<RemoveResult>;
   setAccessType(idUser: string, idHorse: string, accessType: AssignableAccess): Promise<SetAccessResult>;

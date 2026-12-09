@@ -9,7 +9,7 @@ import { requestId } from './middleware/requestId.js';
 import { AuthRepository } from './modules/auth/auth.repository.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { AuthService } from './modules/auth/auth.service.js';
-import { fileRoutes } from './modules/files/files.routes.js';
+import { fileRoutes, horseFileRoutes, workoutFileRoutes } from './modules/files/files.routes.js';
 import { FilesService } from './modules/files/files.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import { HorsesRepository } from './modules/horses/horses.repository.js';
@@ -36,7 +36,7 @@ import {
   SUPPORT_RULES,
 } from './shared/attemptLimiter.js';
 import { EmailCodes } from './shared/emailCodes.js';
-import { UnavailableFileStore, type FileStore } from './shared/fileStorage.js';
+import { SpacesFileStore, type FileStore } from './shared/fileStorage.js';
 import { GeoLocation } from './shared/geoLocation.js';
 import { Mailer } from './shared/mail.js';
 import { PushTokens } from './shared/pushTokens.js';
@@ -109,13 +109,9 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
     Date.now,
     pushTokens,
   );
-  // Sin almacenamiento real todavía (02-MAS, abierto 1): las subidas responden 503.
-  const fileStore = customFileStore ?? new UnavailableFileStore();
+  // Spaces con la llave propia del API 2.0 (360 de archivos, 9-Dic); sin llave, las subidas responden 503.
+  const fileStore = customFileStore ?? new SpacesFileStore(config.spaces, logger);
   app.use('/me', meRoutes({ requireAuth, service: meService, sessions, accessLog }));
-  app.use(
-    '/files',
-    fileRoutes(requireAuth, new FilesService(fileStore, repository, meRepository, config.jwt.secret, config.files.uploadPrefix)),
-  );
 
   // Caballos y la base de la sincronización (03-CABALLOS); Trabajos (04-TRABAJOS) suma su fuente a /sync/changes.
   // Los avisos al crear (4.2) y la llave de los enlaces (4.7), con la del JWT, como los archivos (FilesService).
@@ -126,10 +122,16 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
     shareSecret: config.jwt.secret,
     publicBaseUrl: config.publicBaseUrl,
   });
+  const horsesRepository = new HorsesRepository(db);
   const horses = {
     requireAuth,
-    service: new HorsesService(repository, new HorsesRepository(db), config.publicBaseUrl, Date.now, [workoutsService]),
+    service: new HorsesService(repository, horsesRepository, config.publicBaseUrl, Date.now, [workoutsService]),
   };
+  // Las subidas y sus destinos: la foto del perfil, la del caballo y los archivos del trabajo.
+  const files = new FilesService(fileStore, repository, meRepository, horsesRepository, workoutsRepository, config.jwt.secret, config.files.uploadPrefix);
+  app.use('/files', fileRoutes(requireAuth, files));
+  app.use('/workouts', workoutFileRoutes(requireAuth, files));
+  app.use('/horses', horseFileRoutes(requireAuth, files));
   app.use('/workouts', workoutRoutes({ requireAuth, service: workoutsService }));
   app.use('/horses', horseRoutes(horses));
   app.use('/share-links/workout', workoutShareRoutes(workoutsService));

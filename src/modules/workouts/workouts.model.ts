@@ -1,6 +1,6 @@
 // Los tipos, las reglas y las vistas del tramo de Trabajos (04-TRABAJOS, secciones 3, 4 y 7.4). Sin base y sin HTTP: los usan
 // el servicio, el repositorio y los dobles de las pruebas.
-import { isBlocked } from '../horses/horses.model.js';
+import { isBlocked, type MediaUpdate } from '../horses/horses.model.js';
 
 // Los valores del API actual (workout.controller.js, líneas 53-66). Los tipos son los de la 2.3.1 (Luis, 8-Dic).
 export const SURFACES = ['Artificial', 'Dirt', 'Turf'] as const;
@@ -116,6 +116,8 @@ export interface WorkoutsStore {
   // Solo si la versión sigue siendo `baseVersion`; false si alguien escribió antes.
   updateWorkout(idUser: string, idWorkout: string, baseVersion: number, write: WorkoutWrite): Promise<boolean>;
   setMarks(idUser: string, idWorkout: string, marks: { isFavorite?: boolean; isNew?: boolean }): Promise<void>;
+  // 4.6: igual que la foto del caballo, sobre `workout.media`.
+  updateMedia(idUser: string, idWorkout: string, update: MediaUpdate): Promise<boolean>;
   findComment(idWorkout: string, idUser: string): Promise<CommentRecord | null>;
   putComment(idWorkout: string, idUser: string, id: string, comments: string, isVisibleComments: number): Promise<void>;
   deleteComment(idWorkout: string, idUser: string): Promise<boolean>;

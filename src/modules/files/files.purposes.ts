@@ -1,16 +1,32 @@
-// Los destinos de las subidas de la app, de eAuction 2.0 (`files.purposes.ts`). En este tramo solo la foto de perfil
-// (02-MAS, 3.7). La extensión la pone el servidor según el tipo, nunca el nombre del archivo del teléfono.
+// Los destinos de las subidas de la app, de eAuction 2.0 (`files.purposes.ts`): la foto del perfil (02-MAS, 3.7), la del
+// caballo y los archivos del trabajo (04-TRABAJOS, 4.6; 360 de archivos, 9-Dic). La extensión la pone el servidor según el
+// tipo, nunca el nombre del archivo del teléfono. Sin HEIC: el teléfono la pasa a JPEG, porque la 2.3.1 en Android no la
+// muestra y el API 1 la rechaza.
 const MB = 1024 * 1024;
 
 export type FileKind = { extension: string; maxBytes: number };
 
+const photos = (maxBytes: number) => ({
+  'image/jpeg': { extension: 'jpg', maxBytes },
+  'image/png': { extension: 'png', maxBytes },
+  'image/webp': { extension: 'webp', maxBytes },
+});
+
 export const FILE_PURPOSES = {
-  avatar: {
-    folder: 'avatar',
+  avatar: { folder: 'avatar', kinds: photos(10 * MB) },
+  horse: { folder: 'horse', kinds: photos(10 * MB) },
+  workout: {
+    folder: 'workout',
     kinds: {
-      'image/jpeg': { extension: 'jpg', maxBytes: 10 * MB },
-      'image/png': { extension: 'png', maxBytes: 10 * MB },
-      'image/webp': { extension: 'webp', maxBytes: 10 * MB },
+      ...photos(25 * MB),
+      'video/mp4': { extension: 'mp4', maxBytes: 500 * MB },
+      // iOS graba en .mov.
+      'video/quicktime': { extension: 'mov', maxBytes: 500 * MB },
+      // La nota de voz: AAC en .m4a, como eAuction.
+      'audio/mp4': { extension: 'm4a', maxBytes: 50 * MB },
+      'audio/aac': { extension: 'aac', maxBytes: 50 * MB },
+      'audio/mpeg': { extension: 'mp3', maxBytes: 50 * MB },
+      'audio/wav': { extension: 'wav', maxBytes: 50 * MB },
     },
   },
 } as const satisfies Record<string, { folder: string; kinds: Record<string, FileKind> }>;
@@ -22,3 +38,6 @@ export function fileKind(purpose: FilePurpose, contentType: string): FileKind | 
   const kinds: Record<string, FileKind> = FILE_PURPOSES[purpose].kinds;
   return kinds[contentType] ?? null;
 }
+
+// Los archivos de un trabajo: a lo sumo estos en su lista (la columna de la 2.3.1 es un texto).
+export const MAX_WORKOUT_FILES = 60;

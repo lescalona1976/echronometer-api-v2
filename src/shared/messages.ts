@@ -38,6 +38,7 @@ export const MESSAGES = {
   INVALID_CURSOR: 'The sync cursor is not valid.',
   // Tramo 4, Trabajos (04-TRABAJOS).
   WORKOUT_NOT_FOUND: 'Workout not found.',
+  FILE_NOT_FOUND: 'File not found.',
   PARENT_NOT_FOUND: 'The horse of this workout is not available yet.',
   WORKOUT_VERSION_CONFLICT: 'This workout was changed on another device.',
   LAPS_LOCKED: 'The laps of this workout cannot be changed.',

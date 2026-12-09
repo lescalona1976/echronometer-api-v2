@@ -10,6 +10,8 @@ export type FileTicket = {
   key: string;
   contentType: string;
   size: number;
+  // El caballo o el trabajo de destino; vacío para el avatar.
+  target?: string;
   // Segundos desde 1970.
   exp: number;
 };

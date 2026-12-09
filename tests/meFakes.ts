@@ -12,6 +12,8 @@ import { MeService } from '../src/modules/me/me.service.js';
 import type { AccessLog, AccessRecord } from '../src/shared/accessLog.js';
 import { AttemptLimiter, PASSWORD_CHECK_RULES, SUPPORT_RULES } from '../src/shared/attemptLimiter.js';
 import type { FileStore, StoredObject } from '../src/shared/fileStorage.js';
+import type { HorsesStore } from '../src/modules/horses/horses.model.js';
+import type { WorkoutsStore } from '../src/modules/workouts/workouts.model.js';
 import type { Mailer } from '../src/shared/mail.js';
 import type { RefreshTokens } from '../src/shared/refreshTokens.js';
 import type { Sessions } from '../src/shared/sessions.js';
@@ -69,6 +71,10 @@ export class FakeFileStore implements FileStore {
   objects = new Map<string, StoredObject & { public: boolean }>();
   deleted: string[] = [];
 
+  publicUrl(key: string) {
+    return `https://bucket.example.invalid/${key}`;
+  }
+
   async presignPut(key: string) {
     return `https://bucket.example.invalid/${key}?signature=fake`;
   }
@@ -120,7 +126,17 @@ export function buildMe() {
     logger,
     now,
   );
-  const files = new FilesService(store, users as unknown as AuthRepository, repository as unknown as MeRepository, TEST_SECRET, 'app/', now);
+  // El avatar no toca caballos ni trabajos: sus almacenes no hacen falta aquí (los prueba tests/files.test.ts).
+  const files = new FilesService(
+    store,
+    users as unknown as AuthRepository,
+    repository as unknown as MeRepository,
+    {} as unknown as HorsesStore,
+    {} as unknown as WorkoutsStore,
+    TEST_SECRET,
+    'app/',
+    now,
+  );
   const requireAuth = authenticate(tokens, sessions as unknown as Sessions, logger);
 
   const app = express();

@@ -36,8 +36,15 @@ const envSchema = z.object({
   ADMIN_SIGNUP_BCC: z.string().default(''),
   // Copia oculta de cada mensaje de soporte (02-MAS, 3.6). Igual que la de arriba: nunca en el código.
   SUPPORT_BCC: z.string().default(''),
-  // Dónde irían las fotos dentro del bucket (02-MAS, 3.7, abierto 1). Sin almacenamiento real todavía.
-  UPLOAD_PREFIX: z.string().regex(/^([a-z0-9-]+\/)*$/).default('app/'),
+  // La carpeta de la 2.5 dentro del bucket (decisión 1 del 8-Dic). Fuera de producción, las pruebas van a `app/qa-v2/`.
+  UPLOAD_PREFIX: z.string().regex(/^([a-z0-9-]+\/)*$/).optional(),
+  // El bucket de la 2.3.1 con la llave propia del API 2.0, limitada a él (Luis, 9-Dic; eAuction, 5-Nov). Sin llave, las subidas
+  // responden 503. El borrado del bucket queda apagado mientras viva la 2.3.1 (04-TRABAJOS, 4.5).
+  SPACES_KEY: z.string().default(''),
+  SPACES_SECRET: z.string().default(''),
+  SPACES_BUCKET: z.string().default('eworkoutspace'),
+  SPACES_ENDPOINT: z.url({ protocol: /^https$/ }).default('https://sfo3.digitaloceanspaces.com'),
+  SPACES_DELETE_ENABLED: z.enum(['true', 'false']).default('false'),
   // Los avisos push (04-TRABAJOS, 4.2): como el correo, solo en producción. La cuenta de servicio de Firebase vive en el droplet;
   // aquí solo va su ruta, nunca su contenido.
   PUSH_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -70,6 +77,7 @@ export type Config = {
     logCodes: boolean;
   };
   files: { uploadPrefix: string };
+  spaces: { key: string; secret: string; bucket: string; endpoint: string; deleteEnabled: boolean; publicOrigin: string };
   publicBaseUrl: string;
 };
 
@@ -137,7 +145,16 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       supportBcc: env.SUPPORT_BCC,
       logCodes: env.NODE_ENV !== 'production',
     },
-    files: { uploadPrefix: env.UPLOAD_PREFIX },
+    files: { uploadPrefix: env.UPLOAD_PREFIX ?? (env.NODE_ENV === 'production' ? 'app/' : 'app/qa-v2/') },
+    spaces: {
+      key: env.SPACES_KEY,
+      secret: env.SPACES_SECRET,
+      bucket: env.SPACES_BUCKET,
+      endpoint: env.SPACES_ENDPOINT,
+      deleteEnabled: env.SPACES_DELETE_ENABLED === 'true',
+      // La URL pública que lee la 2.3.1: `https://<bucket>.<región>.digitaloceanspaces.com/<clave>`.
+      publicOrigin: `https://${env.SPACES_BUCKET}.${new URL(env.SPACES_ENDPOINT).host}`,
+    },
     // Sin la barra final, para armar `${publicBaseUrl}/h/<código>`.
     publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ''),
   };
