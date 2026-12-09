@@ -983,7 +983,7 @@
       ]
     },
     {
-      "name": "29. Subir la foto: sin almacenamiento todavía (503)",
+      "name": "29. Pedir permiso para subir la foto (201)",
       "request": {
         "method": "POST",
         "url": "{{baseUrl}}/files/uploads",
@@ -1001,7 +1001,7 @@
           "mode": "raw",
           "raw": "{\n  \"purpose\": \"avatar\",\n  \"contentType\": \"image/jpeg\",\n  \"size\": 250000\n}"
         },
-        "description": "Nada se sube a Spaces sin el sí de Luis (02-MAS, abierto 1)."
+        "description": "Solo firma la dirección de subida (02-MAS 3.7, archivos del 9-Dic): no sube nada a Spaces ni cambia el perfil."
       },
       "event": [
         {
@@ -1009,8 +1009,9 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('responde 503', () => pm.response.to.have.status(503));",
-              "pm.test('código STORAGE_UNAVAILABLE', () => { if (pm.response.json().error?.code !== 'STORAGE_UNAVAILABLE') throw new Error(pm.response.json().error?.code); });"
+              "const body = pm.response.json();",
+              "pm.test('responde 201', () => pm.response.to.have.status(201));",
+              "pm.test('trae el ticket y la dirección PUT firmada', () => { if (!(body.ticket && body.key && body.upload?.method === 'PUT' && /^https:/.test(body.upload?.url ?? '') && body.expiresAt)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
             ]
           }
         }
