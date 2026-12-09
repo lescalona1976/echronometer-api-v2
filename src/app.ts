@@ -22,6 +22,7 @@ import { FirebasePush, type PushSender } from './shared/push.js';
 import { WorkoutsService } from './modules/workouts/workouts.service.js';
 import { MeRepository } from './modules/me/me.repository.js';
 import { meRoutes } from './modules/me/me.routes.js';
+import { publicRoutes } from './modules/public/public.routes.js';
 import { MeService } from './modules/me/me.service.js';
 import { AccessLog } from './shared/accessLog.js';
 import {
@@ -134,6 +135,8 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
   app.use('/share-links/workout', workoutShareRoutes(workoutsService));
   app.use('/share-links', shareLinkRoutes(horses));
   app.use('/sync', syncRoutes(horses));
+  // La portada, la privacidad, los términos y cómo borrar la cuenta (Luis, 8-Dic-2026), como eAuction.
+  app.use(publicRoutes(config.publicBaseUrl));
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));
