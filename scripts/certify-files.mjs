@@ -137,9 +137,19 @@ const fingerprints = async () => ({
   workout: await fingerprint('workout', 'id', mine.workouts),
 });
 
+// Fila por fila de `user` (sin las de esta corrida), para decir cuál cambió y en qué columnas si la huella no cuadra.
+async function userRows() {
+  const [cols] = await db.query("SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'user' ORDER BY ORDINAL_POSITION", [TEST_DB]);
+  const names = cols.map((row) => row.name);
+  const [rows] = await db.query(`SELECT id, ${names.map((name) => `CRC32(JSON_ARRAY(\`${name}\`)) AS \`${name}\``).join(', ')} FROM user`);
+  return new Map(rows.filter((row) => !mine.users.includes(row.id)).map((row) => [row.id, row]));
+}
+
 let othersBefore;
+let usersBefore;
 try {
   othersBefore = await fingerprints();
+  usersBefore = await userRows();
   const O = await signedIn('owner'), T = await signedIn('trainer'), G = await signedIn('guest');
 
   // 1. El avatar: el enlace firmado de verdad, privado hasta confirmar, público después, y la clave en profileMedia.
@@ -215,6 +225,8 @@ try {
     check('4 trabajo', 'foto: visibility public, audience team', 'public/team', `${first?.visibility}/${first?.audience}`);
     check('4 trabajo', 'voz durante: visibility team, moment during', 'team/during', `${second?.visibility}/${second?.moment}`);
     check('4 trabajo', 'la 2.3.1 abre la foto por su filename (200)', 200, (await anonymous(first.filename)).status);
+    // El margen de /sync/changes es de 2 segundos (certify-workouts.mjs).
+    await new Promise((resolve) => setTimeout(resolve, 2200));
     const synced = await call('GET', '/sync/changes?limit=200', undefined, O.token);
     const change = synced.body.changes?.find((item) => item.kind === 'workout' && item.id === W);
     check('4 trabajo', 'el Owner lo recibe por /sync/changes con sus dos archivos', 2, change?.workout?.media?.length ?? 0);
@@ -239,6 +251,15 @@ try {
 
   const othersAfter = await fingerprints();
   for (const table of Object.keys(othersBefore)) check('Otros usuarios', `${table}: filas/huella sin cambios`, othersBefore[table], othersAfter[table]);
+  if (othersBefore.user !== othersAfter.user) {
+    const usersAfter = await userRows();
+    for (const [id, row] of usersAfter) {
+      const before = usersBefore.get(id);
+      const changed = before ? Object.keys(row).filter((name) => name !== 'id' && row[name] !== before[name]) : ['(fila nueva)'];
+      // Solo el id (un GUID) y los nombres de columna: ningún dato personal.
+      if (changed.length > 0) console.log(`user ${id}: cambió ${changed.join(', ')}`);
+    }
+  }
 } finally {
   const when = async (list, sql) => { if (list.length > 0) await db.query(sql, [list]); };
   await when(mine.workouts, 'DELETE FROM userhorseworkout WHERE idWorkout IN (?)');
