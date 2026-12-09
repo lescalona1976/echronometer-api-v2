@@ -32,7 +32,12 @@ export type ErrorCode =
   | 'LAST_OWNER'
   | 'ACCESS_NOT_FOUND'
   | 'SHARE_LINK_NOT_FOUND'
-  | 'SHARE_LINK_EXPIRED';
+  | 'SHARE_LINK_EXPIRED'
+  // Tramo 4, Trabajos (04-TRABAJOS, sección 4).
+  | 'WORKOUT_NOT_FOUND'
+  | 'PARENT_NOT_FOUND'
+  | 'LAPS_LOCKED'
+  | 'HORSE_LOCKED';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -75,6 +80,14 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   ACCESS_NOT_FOUND: 404,
   SHARE_LINK_NOT_FOUND: 404,
   SHARE_LINK_EXPIRED: 410,
+  // El trabajo no existe o no lo veo: no se distingue.
+  WORKOUT_NOT_FOUND: 404,
+  // El caballo del trabajo no está en el servidor (o no lo veo): el teléfono espera a que suba (doc 06, § 4.1).
+  PARENT_NOT_FOUND: 404,
+  // Los lapsos se escriben una sola vez.
+  LAPS_LOCKED: 409,
+  // El caballo solo se asigna a un trabajo que no tiene.
+  HORSE_LOCKED: 409,
 };
 
 export class AppError extends Error {

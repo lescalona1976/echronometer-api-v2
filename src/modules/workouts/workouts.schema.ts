@@ -1,0 +1,83 @@
+import { z } from 'zod';
+import { DISTANCES, SURFACES, TRACK_CONDITIONS, WORKOUT_TYPES } from './workouts.model.js';
+
+// 04-TRABAJOS, sección 4. Todos con `.strict()`: una clave desconocida es un error.
+
+const id = z.guid();
+const text = z.string().trim().max(255);
+
+// La hora del teléfono, sin zona, como la guarda la 2.3.1. La base es DATETIME sin fracción: la fracción se descarta.
+const localDateTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?$/, 'Expected a local date and time, like 2026-12-08T06:42:10')
+  .transform((value) => (value.length === 16 ? `${value}:00` : value.slice(0, 19)));
+
+// El clima con las claves que guarda la 2.3.1 (649 trabajos, 8-Dic). El mismo esquema estricto de eAuction.
+const weatherData = z
+  .object({
+    temperature: z.number(),
+    humidity: z.number(),
+    windSpeed: z.number(),
+    windDirection: z.string().max(10),
+    condition: z.string().max(40),
+    visibility: z.number(),
+    pressure: z.number(),
+    recordedAt: z.string().max(40),
+  })
+  .partial()
+  .strict();
+
+// Un acumulado desde la raya, en segundos con centésimas (eAuction, `workouts.schema.ts`).
+const lapTotal = z
+  .number()
+  .positive()
+  .max(3600)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'At most two decimals');
+
+const flag = z.union([z.literal(0), z.literal(1)]);
+
+export const workoutParamsSchema = z.object({ id }).strict();
+
+export const putWorkoutSchema = z
+  .object({
+    baseVersion: z.number().int().min(0),
+    idHorse: id.nullable().optional(),
+    date: localDateTime.optional(),
+    laps: z
+      .array(lapTotal)
+      .min(1)
+      .max(30)
+      .refine((totals) => totals.every((total, index) => index === 0 || Math.round(total * 100) > Math.round(totals[index - 1]! * 100)), {
+        message: 'Each lap total must be greater than the previous one',
+      })
+      .optional(),
+    trainer: text.optional(),
+    jockey: text.optional(),
+    racecourse: text.optional(),
+    surface: z.enum(SURFACES).or(z.literal('')).optional(),
+    distance: z.enum(DISTANCES).or(z.literal('')).optional(),
+    workoutType: z.enum(WORKOUT_TYPES).or(z.literal('')).optional(),
+    trackCondition: z.enum(TRACK_CONDITIONS).optional(),
+    weatherData: weatherData.nullable().optional(),
+    // El color como número de Flutter (la forma de 1.086 de los 3.597 trabajos).
+    customColor: z.string().regex(/^\d{1,10}$/, 'Expected a color number').or(z.literal('')).optional(),
+    isCalendar: flag.optional(),
+    comments: z.string().max(999).optional(),
+    isVisibleComments: flag.optional(),
+    sessionId: id.nullable().optional(),
+    actualDistanceFurlongs: z.number().int().min(1).max(10).nullable().optional(),
+  })
+  .strict();
+
+export const workoutMarksSchema = z
+  .object({ isFavorite: z.boolean().optional(), isNew: z.boolean().optional() })
+  .strict()
+  .refine((body) => body.isFavorite !== undefined || body.isNew !== undefined, 'Nothing to update');
+
+export const commentSchema = z
+  .object({ id, comments: z.string().trim().min(1).max(999), isVisibleComments: flag.default(0) })
+  .strict();
+
+export type PutWorkoutInput = z.infer<typeof putWorkoutSchema>;
+export type WorkoutMarksInput = z.infer<typeof workoutMarksSchema>;
+export type CommentInput = z.infer<typeof commentSchema>;

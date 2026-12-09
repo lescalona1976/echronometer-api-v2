@@ -36,7 +36,10 @@ const ACCESS_COLUMNS = `uh.id, uh.idUser, uh.idHorse, uh.accessType, uh.isNew, u
 const ACCESS_PAYLOAD = `JSON_OBJECT('id', id, 'idUser', idUser, 'idHorse', idHorse, 'accessType', accessType, 'isNew', isNew,
   'isFavorite', isFavorite, 'registerDate', registerDate, 'createdBy', createdBy, 'firstAccessAt', firstAccessAt)`;
 
-// Los cambios de un usuario (4.1): sus accesos con su caballo, y sus bajas. Margen de 2 segundos: una transacción que confirma
+// Los cambios de un usuario (4.1): sus accesos con su caballo, y sus bajas de caballo y de acceso. Las de trabajos y
+// comentarios las da la fuente de Trabajos (04-TRABAJOS, 4.1): sin este filtro, una baja de trabajo se leería como «se quitó
+// el caballo».
+// Margen de 2 segundos: una transacción que confirma
 // tarde con una hora anterior no se pierde.
 const CHANGES = `SELECT c.kind, c.id, c.idHorse, c.entity, UNIX_TIMESTAMP(c.at) AS atTs,
     DATE_FORMAT(c.at, '%Y-%m-%d %H:%i:%s.%f') AS atKey
@@ -47,7 +50,7 @@ const CHANGES = `SELECT c.kind, c.id, c.idHorse, c.entity, UNIX_TIMESTAMP(c.at) 
     UNION ALL
     SELECT 'removed', LPAD(t.id, 20, '0'), t.deletedAt, t.idHorse, t.entity
       FROM sync_tombstone t
-     WHERE t.idUser = ?
+     WHERE t.idUser = ? AND t.entity IN ('horse', 'userhorse')
   ) c
   WHERE c.at < NOW(3) - INTERVAL 2 SECOND`;
 

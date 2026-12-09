@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AppError } from '../../core/errors.js';
 import { requireActiveUser } from '../../shared/activeUser.js';
 import { MESSAGES } from '../../shared/messages.js';
+import { mergeSorted, type ChangeSource, type SyncRow } from '../../shared/syncSources.js';
 import type { AuthRepository } from '../auth/auth.repository.js';
 import {
   HORSE_FIELDS,
@@ -14,6 +15,7 @@ import {
   sameFields,
   shareOutcome,
   type AccessRecord,
+  type ChangeRow,
   type Cursor,
   type GrantableAccess,
   type HorseFields,
@@ -24,7 +26,7 @@ import {
 } from './horses.model.js';
 import type { ChangesQuery, MarksInput, PutHorseInput, SetAccessInput, ShareLinkInput } from './horses.schema.js';
 
-const cursorSchema = z.object({ at: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?$/), kind: z.enum(['horse', 'removed']), id: z.string().max(36) }).strict();
+const cursorSchema = z.object({ at: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?$/), kind: z.enum(['comment', 'horse', 'removed', 'workout']), id: z.string().max(36) }).strict();
 
 export function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
@@ -57,6 +59,8 @@ export class HorsesService {
     private readonly store: HorsesStore,
     private readonly publicBaseUrl: string,
     private readonly now: () => number = Date.now,
+    // Las demás fuentes de /sync/changes (Trabajos, 04-TRABAJOS 4.1).
+    private readonly sources: ChangeSource[] = [],
   ) {}
 
   // 4.2: crear o editar, idempotente, con `baseVersion`.
@@ -197,13 +201,24 @@ export class HorsesService {
     return this.accept(idUser, await this.resolveLink(await this.store.findLegacyShareLink(ref), true));
   }
 
-  // 4.1: los cambios desde el cursor, en una sola lista ordenada.
+  // 4.1: los cambios desde el cursor, en una sola lista ordenada. Cada fuente da hasta `limit + 1` filas después del cursor;
+  // se mezclan por (hora, tipo, id) y se corta la página. Lo que una fuente dio y no entró vuelve en la página siguiente.
   async changes(idUser: string, query: ChangesQuery) {
     await requireActiveUser(this.users, idUser);
     const after = query.cursor ? decodeCursor(query.cursor) : null;
-    const rows = await this.store.changes(idUser, after, query.limit + 1);
-    const hasMore = rows.length > query.limit;
-    const page = rows.slice(0, query.limit);
+    const horseRows = await this.store.changes(idUser, after, query.limit + 1);
+    const extraRows = await Promise.all(this.sources.map((source) => source.rows(idUser, after, query.limit + 1)));
+    const merged = mergeSorted<SyncRow>([horseRows, ...extraRows]);
+    const hasMore = merged.length > query.limit;
+    const pageRows = merged.slice(0, query.limit);
+    const horseSet = new Set<SyncRow>(horseRows);
+    const page = pageRows.filter((row): row is ChangeRow => horseSet.has(row));
+    const rendered = new Map<SyncRow, Record<string, unknown> | null>();
+    for (const [index, source] of this.sources.entries()) {
+      const mine = new Set<SyncRow>(extraRows[index]);
+      const rows = pageRows.filter((row) => mine.has(row));
+      if (rows.length > 0) for (const [row, item] of await source.render(idUser, rows)) rendered.set(row, item);
+    }
 
     const ids = [...new Set(page.filter((row) => row.kind === 'horse').map((row) => row.idHorse))];
     const { horses, access } = await this.store.horsesFor(idUser, ids);
@@ -211,7 +226,13 @@ export class HorsesService {
     const accessByHorse = new Map(access.map((item) => [item.idHorse, item]));
 
     const changes = [];
-    for (const row of page) {
+    for (const any of pageRows) {
+      if (!horseSet.has(any)) {
+        const item = rendered.get(any);
+        if (item) changes.push(item);
+        continue;
+      }
+      const row = any as ChangeRow;
       if (row.kind === 'removed') {
         changes.push({ kind: row.kind, id: row.id, at: row.at, idHorse: row.idHorse, reason: row.reason });
         continue;
@@ -223,7 +244,7 @@ export class HorsesService {
       changes.push({ kind: row.kind, id: row.id, at: row.at, ...horseWithAccess(horse, mine) });
     }
 
-    const last = page[page.length - 1];
+    const last = pageRows[pageRows.length - 1];
     return {
       changes,
       nextCursor: last ? encodeCursor({ at: last.atKey, kind: last.kind, id: last.id }) : (query.cursor ?? null),

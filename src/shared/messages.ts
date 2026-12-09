@@ -36,6 +36,15 @@ export const MESSAGES = {
   SHARE_LINK_EXPIRED: 'This share link has expired.',
   HORSE_NAME_GENDER_REQUIRED: 'Name and gender are required to create a horse.',
   INVALID_CURSOR: 'The sync cursor is not valid.',
+  // Tramo 4, Trabajos (04-TRABAJOS).
+  WORKOUT_NOT_FOUND: 'Workout not found.',
+  PARENT_NOT_FOUND: 'The horse of this workout is not available yet.',
+  WORKOUT_VERSION_CONFLICT: 'This workout was changed on another device.',
+  LAPS_LOCKED: 'The laps of this workout cannot be changed.',
+  HORSE_LOCKED: 'This workout already has a horse.',
+  WORKOUT_DATE_REQUIRED: 'The date is required to create a workout.',
+  CREATOR_COMMENT_ONLY: 'Only the creator writes the workout comment here.',
+  CREATOR_USES_WORKOUT_COMMENT: 'The creator writes the comment with the workout.',
   // El mismo texto que el manejador de rutas desconocidas (errorHandler.ts).
   NOT_FOUND: 'Resource not found',
 } as const;
