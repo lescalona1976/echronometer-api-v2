@@ -33,7 +33,8 @@ const VISIBLE = `w.status = 1 AND (
 const WORKOUT_COLUMNS = `w.id, w.idHorse, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, w.trainer, w.jockey, w.racecourse, w.surface,
   w.distance, w.workoutType, w.workoutTime, w.trackCondition, w.weatherData, w.media, w.customColor, w.isCalendar, w.comments,
   w.isVisibleComments, w.status, w.sessionId, w.actualDistanceFurlongs, UNIX_TIMESTAMP(w.registerDate) AS registerDateTs,
-  w.createdBy, w.updatedBy, w.version, UNIX_TIMESTAMP(w.updatedAt) AS updatedAtTs`;
+  w.createdBy, w.updatedBy, w.version, UNIX_TIMESTAMP(w.updatedAt) AS updatedAtTs,
+  (SELECT TRIM(CONCAT(COALESCE(cu.firstName, ''), ' ', COALESCE(cu.lastName, ''))) FROM user cu WHERE cu.id = w.createdBy) AS createdByName`;
 
 // Los cambios de un usuario (4.1): trabajos y comentarios que ve, y sus bajas. La hora de un trabajo es la mayor de la del
 // trabajo, la de mi acceso (cuando mi ventana crece) y la de mis marcas. Margen de 2 segundos, como Caballos.
@@ -100,6 +101,7 @@ function toWorkout(row: RowDataPacket): WorkoutRecord {
     updatedBy: String(row.updatedBy ?? ''),
     version: Number(row.version),
     updatedAt: isoFromUnix(row.updatedAtTs) ?? '',
+    createdByName: String(row.createdByName ?? ''),
   };
 }
 
@@ -111,6 +113,8 @@ function toComment(row: RowDataPacket): CommentRecord {
     comments: String(row.comments ?? ''),
     isVisibleComments: Number(row.isVisibleComments ?? 0),
     updatedAt: isoFromUnix(row.updatedAtTs) ?? '',
+    firstName: String(row.firstName ?? '').trim(),
+    lastName: String(row.lastName ?? '').trim(),
   };
 }
 
@@ -229,8 +233,8 @@ export class WorkoutsRepository implements WorkoutsStore {
 
   async findComment(idWorkout: string, idUser: string): Promise<CommentRecord | null> {
     const [rows] = await this.db.query<RowDataPacket[]>(
-      `SELECT id, idWorkout, idUser, comments, isVisibleComments, UNIX_TIMESTAMP(updatedAt) AS updatedAtTs
-         FROM workoutcomment WHERE idWorkout = ? AND idUser = ?`,
+      `SELECT wc.id, wc.idWorkout, wc.idUser, wc.comments, wc.isVisibleComments, UNIX_TIMESTAMP(wc.updatedAt) AS updatedAtTs, u.firstName, u.lastName
+         FROM workoutcomment wc LEFT JOIN user u ON u.id = wc.idUser WHERE wc.idWorkout = ? AND wc.idUser = ?`,
       [idWorkout, idUser],
     );
     return rows[0] ? toComment(rows[0]) : null;
@@ -349,7 +353,8 @@ export class WorkoutsRepository implements WorkoutsStore {
   async comments(ids: string[]): Promise<CommentRecord[]> {
     if (ids.length === 0) return [];
     const [rows] = await this.db.query<RowDataPacket[]>(
-      `SELECT id, idWorkout, idUser, comments, isVisibleComments, UNIX_TIMESTAMP(updatedAt) AS updatedAtTs FROM workoutcomment WHERE id IN (?)`,
+      `SELECT wc.id, wc.idWorkout, wc.idUser, wc.comments, wc.isVisibleComments, UNIX_TIMESTAMP(wc.updatedAt) AS updatedAtTs, u.firstName, u.lastName
+         FROM workoutcomment wc LEFT JOIN user u ON u.id = wc.idUser WHERE wc.id IN (?)`,
       [ids],
     );
     return rows.map(toComment);

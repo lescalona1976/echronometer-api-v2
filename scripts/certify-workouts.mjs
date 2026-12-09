@@ -296,6 +296,13 @@ try {
   await call('PUT', `/workouts/${W2}/comments/me`, { id: randomUUID(), comments: 'lo vi bien', isVisibleComments: 1 }, G.token);
   await settle();
   check('4.4 comentarios', 'visible: el Owner lo recibe', 'lo vi bien', (await commentFor(O))?.comments);
+  // 8-Dic, al construir la app: el comentario trae el nombre de quien lo escribió, nunca el correo.
+  const guestName = await one('SELECT firstName, lastName FROM user WHERE id = ?', [G.id]);
+  const authorSeen = await commentFor(O);
+  const creator = await one('SELECT TRIM(CONCAT(COALESCE(firstName, \'\'), \' \', COALESCE(lastName, \'\'))) AS name FROM user u JOIN workout w ON w.createdBy = u.id WHERE w.id = ?', [W2]);
+  const viewW2 = (await syncAll(G.token)).changes.find((change) => change.kind === 'workout' && change.workout.id === W2);
+  check('4.1 trabajos', 'el trabajo trae el nombre de quien lo hizo', creator.name, viewW2?.workout.createdByName);
+  check('4.4 comentarios', 'trae el nombre del autor y no su correo', `${guestName.firstName}|${guestName.lastName}|false`, `${authorSeen?.firstName}|${authorSeen?.lastName}|${'email' in (authorSeen ?? {})}`);
   check('4.4 comentarios', 'uno por persona', 1, await total('SELECT COUNT(*) FROM workoutcomment WHERE idWorkout = ? AND idUser = ?', [W2, G.id]));
   const cursorBefore = (await syncAll(O.token)).cursor;
   const guestCommentId = (await one('SELECT id FROM workoutcomment WHERE idWorkout = ? AND idUser = ?', [W2, G.id]))?.id;

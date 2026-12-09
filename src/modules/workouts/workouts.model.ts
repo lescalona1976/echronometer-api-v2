@@ -45,6 +45,8 @@ export type WorkoutRecord = {
   updatedBy: string;
   version: number;
   updatedAt: string;
+  // Quién lo hizo, para su comentario y su galería en la app (8-Dic). Sin correo. Solo lo traen las lecturas con contexto.
+  createdByName?: string;
 };
 
 export type LapRow = { id: string; lap: string; time: string; total: string };
@@ -70,6 +72,9 @@ export type CommentRecord = {
   comments: string;
   isVisibleComments: number;
   updatedAt: string;
+  // Quién lo escribió, sin correo (maqueta de Trabajos 2.1, cuadro 7). Vacío si la cuenta ya no existe.
+  firstName?: string;
+  lastName?: string;
 };
 
 // Los campos que el teléfono puede escribir (4.2). Nunca `media`, `status`, `speed`, `createdBy`, `updatedBy` ni `registerDate`.
@@ -373,6 +378,7 @@ export function workoutView(context: WorkoutContext, idUser: string) {
       actualDistanceFurlongs: w.actualDistanceFurlongs,
       registerDate: w.registerDate,
       createdBy: w.createdBy,
+      createdByName: w.createdByName ?? '',
       updatedBy: w.updatedBy,
       version: w.version,
       updatedAt: w.updatedAt,
@@ -392,6 +398,8 @@ export function commentView(comment: CommentRecord, idUser: string) {
     comments: shown ? comment.comments : '',
     isVisibleComments: comment.isVisibleComments,
     updatedAt: comment.updatedAt,
+    firstName: comment.firstName ?? '',
+    lastName: comment.lastName ?? '',
   };
 }
 
