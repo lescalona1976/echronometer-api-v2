@@ -48,6 +48,18 @@
     {
       "key": "shareCode",
       "value": ""
+    },
+    {
+      "key": "workoutId",
+      "value": ""
+    },
+    {
+      "key": "workoutShareCode",
+      "value": ""
+    },
+    {
+      "key": "workoutVersion",
+      "value": ""
     }
   ],
   "item": [
@@ -1478,7 +1490,475 @@
       ]
     },
     {
-      "name": "46. Quitar de tu lista siendo el único Owner (409)",
+      "name": "46. Agendar un trabajo con el id del teléfono (201)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 0,\n  \"idHorse\": \"{{horseId}}\",\n  \"date\": \"2027-01-15T06:30\",\n  \"distance\": \"05 Furlongs\",\n  \"workoutType\": \"Breezing\",\n  \"isCalendar\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// El id nace en el teléfono (04-TRABAJOS, 4.2). Un trabajo sin lapsos solo existe si se agenda (decisión del 7-Dic).",
+              "pm.collectionVariables.set('workoutId', 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 201', () => pm.response.to.have.status(201));",
+              "pm.test('agendado, versión 1 y sin lapsos', () => { const body = pm.response.json(); if (!(body.workout.version === 1 && body.workout.isCalendar === 1 && body.laps.length === 0 && body.workout.idHorse === pm.collectionVariables.get('horseId'))) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "47. Reintento del agendado: no duplica (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 0,\n  \"idHorse\": \"{{horseId}}\",\n  \"date\": \"2027-01-15T06:30\",\n  \"distance\": \"05 Furlongs\",\n  \"workoutType\": \"Breezing\",\n  \"isCalendar\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('sin escribir', () => { const body = pm.response.json(); if (!(body.workout.version === 1)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "48. Correr el agendado: llegan los lapsos (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 1,\n  \"date\": \"2026-12-08T06:42:10\",\n  \"laps\": [\n    12.6,\n    25.0,\n    37.2,\n    49.3,\n    61.6\n  ],\n  \"isCalendar\": 0,\n  \"trackCondition\": \"good\",\n  \"racecourse\": \"Postman Downs\",\n  \"surface\": \"Dirt\",\n  \"weatherData\": {\n    \"temperature\": 24.5,\n    \"humidity\": 71,\n    \"windSpeed\": 3.2,\n    \"windDirection\": \"NE\",\n    \"condition\": \"Clear\",\n    \"visibility\": 10000,\n    \"pressure\": 1013\n  }\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('versión nueva, cinco lapsos y el tiempo del último', () => { const body = pm.response.json(); if (!(body.workout.version > 1 && body.laps.length === 5 && body.laps[4].totalMs === 61600 && body.laps[0].timeMs === 12600)) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "pm.test('la velocidad la pone la base', () => { const body = pm.response.json(); if (!(body.laps.every((lap) => typeof lap.speedMph === \"number\"))) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "// Los lapsos suben la versión en la base (triggers de la 003b): se usa la que devuelve el servidor, como el teléfono.",
+              "pm.collectionVariables.set('workoutVersion', pm.response.json().workout.version);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "49. Mandar otros lapsos (409)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": {{workoutVersion}},\n  \"laps\": [\n    13.0,\n    26.1\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 409', () => pm.response.to.have.status(409));",
+              "pm.test('código LAPS_LOCKED', () => { const body = pm.response.json(); if (!(body.error.code === 'LAPS_LOCKED')) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "50. Editar con la versión vieja (409)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 1,\n  \"trainer\": \"Otro\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 409', () => pm.response.to.have.status(409));",
+              "pm.test('código VERSION_CONFLICT', () => { const body = pm.response.json(); if (!(body.error.code === 'VERSION_CONFLICT')) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "pm.test('trae la copia del servidor', () => { const body = pm.response.json(); if (!(body.error.details.workout.version === Number(pm.collectionVariables.get('workoutVersion')))) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "51. Editar el entrenador y el comentario (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": {{workoutVersion}},\n  \"trainer\": \"Postman Trainer\",\n  \"jockey\": \"Postman Jockey\",\n  \"comments\": \"Buen trabajo, terminó fuerte.\",\n  \"isVisibleComments\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('versión nueva y los lapsos intactos', () => { const body = pm.response.json(); if (!(body.workout.version > Number(pm.collectionVariables.get('workoutVersion')) && body.workout.trainer === 'Postman Trainer' && body.laps.length === 5)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "52. Crear en un caballo que el servidor no tiene (404)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/00000000-0000-4000-8000-000000000002",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baseVersion\": 0,\n  \"idHorse\": \"00000000-0000-4000-8000-0000000000ff\",\n  \"date\": \"2026-12-08T07:00\",\n  \"laps\": [\n    12.5\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('código PARENT_NOT_FOUND', () => { const body = pm.response.json(); if (!(body.error.code === 'PARENT_NOT_FOUND')) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "53. Marcar el trabajo como favorito (200)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isFavorite\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('favorito', () => { const body = pm.response.json(); if (!(body.me.isFavorite === true)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "54. Comentar tu propio trabajo por la ruta ajena (400)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}/comments/me",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"00000000-0000-4000-8000-000000000003\",\n  \"comments\": \"Hola\",\n  \"isVisibleComments\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('código VALIDATION_FAILED', () => { const body = pm.response.json(); if (!(body.error.code === 'VALIDATION_FAILED')) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "55. Enlace para compartir, con fotos y detalles (201)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}/share-links",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"photos\": true,\n  \"details\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 201', () => pm.response.to.have.status(201));",
+              "pm.test('código de 22 en la URL', () => { const body = pm.response.json(); if (!(/\\/w\\/[A-Za-z0-9_-]{22}$/.test(body.url))) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "pm.collectionVariables.set('workoutShareCode', pm.response.json().url.split('/w/')[1]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "56. El mismo enlace otra vez (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}/share-links",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"photos\": true,\n  \"details\": true\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('el mismo código', () => { const body = pm.response.json(); if (!(body.url.endsWith(pm.collectionVariables.get('workoutShareCode')))) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57. Lo que ve quien recibe el enlace, sin sesión (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/share-links/workout/{{workoutShareCode}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('lapsos, caballo y detalles; sin comentarios ni clima', () => { const body = pm.response.json(); if (!(body.laps.length === 5 && body.horse.name === \"Postman Horse\" && body.workout.trainer === \"Postman Trainer\" && !(\"comments\" in body.workout) && !(\"weatherData\" in body.workout))) throw new Error(JSON.stringify(body).slice(0, 200)); });",
+              "pm.test('sin el correo de quien comparte', () => { const body = pm.response.json(); if (!(!(\"email\" in body.sharedBy))) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "58. Borrar el trabajo para todos (200)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('borrado', () => { const body = pm.response.json(); if (!(body.removed === true)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "59. Borrar el trabajo otra vez: no es error (200)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('ya no estaba', () => { const body = pm.response.json(); if (!(body.removed === false)) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "60. El enlace del trabajo borrado (404)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/share-links/workout/{{workoutShareCode}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "61. Quitar de tu lista siendo el único Owner (409)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/horses/{{horseId}}/me",
@@ -1503,7 +1983,7 @@
       ]
     },
     {
-      "name": "47. Borrar el caballo para todos (200)",
+      "name": "62. Borrar el caballo para todos (200)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/horses/{{horseId}}",
@@ -1528,7 +2008,7 @@
       ]
     },
     {
-      "name": "48. Borrar otra vez: no es error (200)",
+      "name": "63. Borrar otra vez: no es error (200)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/horses/{{horseId}}",
@@ -1553,7 +2033,7 @@
       ]
     },
     {
-      "name": "49. Editar el caballo borrado (404)",
+      "name": "64. Editar el caballo borrado (404)",
       "request": {
         "method": "PUT",
         "url": "{{baseUrl}}/horses/{{horseId}}",
@@ -1586,7 +2066,7 @@
       ]
     },
     {
-      "name": "50. Borrar la cuenta con la clave vieja (401)",
+      "name": "65. Borrar la cuenta con la clave vieja (401)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/me",
@@ -1619,7 +2099,7 @@
       ]
     },
     {
-      "name": "51. Borrar la cuenta (200)",
+      "name": "66. Borrar la cuenta (200)",
       "request": {
         "method": "DELETE",
         "url": "{{baseUrl}}/me",
@@ -1653,7 +2133,7 @@
       ]
     },
     {
-      "name": "52. Tu perfil con la cuenta borrada (401)",
+      "name": "67. Tu perfil con la cuenta borrada (401)",
       "request": {
         "method": "GET",
         "url": "{{baseUrl}}/me",
