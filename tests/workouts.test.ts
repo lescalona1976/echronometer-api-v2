@@ -27,7 +27,7 @@ import {
 } from '../src/modules/workouts/workouts.model.js';
 import { WorkoutsService } from '../src/modules/workouts/workouts.service.js';
 import { mergeSorted } from '../src/shared/syncSources.js';
-import { fcmMessage } from '../src/shared/push.js';
+import { fcmMessage, isFid } from '../src/shared/push.js';
 import type { AuthRepository } from '../src/modules/auth/auth.repository.js';
 
 // 04-TRABAJOS, sección 10: las reglas puras y el servicio. Las consultas reales (la ventana, el reparto, las bajas y la
@@ -398,6 +398,10 @@ describe('the notice on create (4.2, API 1 fcm.service)', () => {
       android: { notification: { sound: 'first_call', channelId: 'equitime_chronometer_id', imageUrl: 'https://x.invalid/a.jpg' } },
       data: { typeElement: 'new_workout' },
     });
+    // El FID de la 2.5 va en `fids`; el token de la 2.3.1, en `tokens` (decisión 46 de eAuction).
+    expect(isFid('cAbCdEfGhIjKlMnOpQrStU')).toBe(true);
+    expect(isFid('dXyZ:APA91bH-largo')).toBe(false);
+    expect(fcmMessage(['cAbCdEfGhIjKlMnOpQrStU'], { title: 'T', body: 'B', data: {}, threadId: 'x', imageUrl: null }, 'fids')).toHaveProperty('fids');
   });
 });
 

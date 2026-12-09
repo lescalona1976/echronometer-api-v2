@@ -18,6 +18,10 @@ export interface PushSender {
   send(tokens: string[], notice: PushNotice): Promise<PushResult>;
 }
 
+export function isFid(target: string): boolean {
+  return /^[A-Za-z0-9_-]{22}$/.test(target);
+}
+
 // FCM acepta hasta 500 tokens por envío.
 const BATCH = 500;
 
@@ -42,10 +46,16 @@ export class FirebasePush implements PushSender {
     const messaging = await this.connect();
     let sent = 0;
     let failed = 0;
-    for (let start = 0; start < tokens.length; start += BATCH) {
-      const response = await messaging.sendEachForMulticast(fcmMessage(tokens.slice(start, start + BATCH), notice));
-      sent += response.successCount;
-      failed += response.failureCount;
+    // Dos destinos, como el panel de eAuction (decisión 46; scripts/panel/fcm-fid.sh): el token clásico de la 2.3.1 y el FID
+    // de la 2.5 (Firebase Installation ID, 22 caracteres sin «:»), que va en `fids`.
+    const fids = tokens.filter(isFid);
+    const classic = tokens.filter((token) => !isFid(token));
+    for (const [list, key] of [[classic, 'tokens'], [fids, 'fids']] as const) {
+      for (let start = 0; start < list.length; start += BATCH) {
+        const response = await messaging.sendEachForMulticast(fcmMessage(list.slice(start, start + BATCH), notice, key));
+        sent += response.successCount;
+        failed += response.failureCount;
+      }
     }
     this.logger.info({ sent, failed, title: notice.title }, 'Push sent');
     return { sent, failed };
@@ -64,10 +74,10 @@ export class FirebasePush implements PushSender {
 }
 
 // El mensaje del API 1, campo por campo: sonido `first_call`, canal `equitime_chronometer_id`, hilo y la imagen si la hay.
-export function fcmMessage(tokens: string[], notice: PushNotice): Record<string, unknown> {
+export function fcmMessage(targets: string[], notice: PushNotice, key: 'tokens' | 'fids' = 'tokens'): Record<string, unknown> {
   const { title, body, threadId, imageUrl } = notice;
   return {
-    tokens,
+    [key]: targets,
     notification: { title, body, ...(imageUrl ? { image: imageUrl } : {}) },
     data: { ...notice.data, timestamp: new Date().toISOString() },
     apns: {
