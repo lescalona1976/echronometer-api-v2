@@ -365,6 +365,42 @@ try {
   check('4.7 público', 'y sus enlaces se fueron con él', 0, await total('SELECT COUNT(*) FROM shareworkout WHERE idWorkout = ?', [W1]));
   check('4.5 borrar', 'el caballo sigue en la bajada completa del Owner', 'true', (await syncAll(O.token)).changes.some((change) => change.kind === 'horse' && change.id === H));
 
+  // 7.5 La zona horaria (Luis, 8-Dic). La base guarda las fechas del acceso en su zona (EST, UTC−5, en el droplet). Con
+  // desfase, la ventana compara la hora exacta; sin él, la de siempre. Cada caso cae del otro lado según lleve o no desfase.
+  const accessAt = async (idUser, column, minutes) =>
+    (await one(`SELECT DATE_FORMAT(${column} + INTERVAL ? MINUTE, '%Y-%m-%dT%H:%i:%s') AS d FROM userhorse WHERE idUser = ? AND idHorse = ?`, [minutes, idUser, H])).d;
+  const dbOffset = await total('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW())');
+  info('7.5 zona horaria', 'desfase de la base, en minutos', dbOffset);
+  const TZ1 = wid(), TZ2 = wid(), TZ3 = wid(), TZ4 = wid(), TZ5 = wid();
+  // 30 min después del primer acceso del Guest, en un lugar 60 min al este de la base: en hora exacta, 30 min antes.
+  const tz1 = record('7.5 zona horaria', 'el Owner crea uno con utcOffset', '201',
+    await call('PUT', `/workouts/${TZ1}`, await NEW(0, { date: await accessAt(G.id, 'firstAccessAt', 30), utcOffset: dbOffset + 60 }), O.token));
+  check('7.5 zona horaria', 'la respuesta trae el desfase', dbOffset + 60, tz1.body.workout?.utcOffset);
+  check('7.5 zona horaria', 'y la base lo guarda', dbOffset + 60, (await one('SELECT utcOffset FROM workout WHERE id = ?', [TZ1])).utcOffset);
+  // Lo mismo sin desfase: la regla de siempre lo deja dentro.
+  record('7.5 zona horaria', 'el mismo, sin desfase', '201', await call('PUT', `/workouts/${TZ2}`, await NEW(0, { date: await accessAt(G.id, 'firstAccessAt', 30) }), O.token));
+  // 30 min antes del primer acceso, en un lugar 60 min al oeste (Costa Rica frente a EST): en hora exacta, 30 min después.
+  record('7.5 zona horaria', 'uno de Costa Rica, antes en reloj y después en hora exacta', '201',
+    await call('PUT', `/workouts/${TZ3}`, await NEW(0, { date: await accessAt(G.id, 'firstAccessAt', -30), utcOffset: dbOffset - 60 }), O.token));
+  // Del bloqueado: 30 min antes de su bloqueo en reloj, 30 min después en hora exacta.
+  record('7.5 zona horaria', 'uno de Costa Rica junto al bloqueo', '201',
+    await call('PUT', `/workouts/${TZ4}`, await NEW(0, { date: await accessAt(B.id, 'accessChangedAt', -30), utcOffset: dbOffset - 60 }), O.token));
+  // En la misma zona de la base, la hora exacta da lo mismo que la regla de siempre.
+  record('7.5 zona horaria', 'uno en la zona de la base, 30 min después del primer acceso', '201',
+    await call('PUT', `/workouts/${TZ5}`, await NEW(0, { date: await accessAt(G.id, 'firstAccessAt', 30), utcOffset: dbOffset }), O.token));
+  record('7.5 zona horaria', 'un desfase fuera de rango', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, await NEW(1, { utcOffset: 841 }), O.token));
+  record('7.5 zona horaria', 'un desfase con fracción', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, await NEW(1, { utcOffset: -360.5 }), O.token));
+  await settle();
+  const gTz = workoutIds((await syncAll(G.token)).changes);
+  check('7.5 zona horaria', 'Guest: no ve el de hora exacta anterior a su acceso, sí el mismo sin desfase', 'false true', `${gTz.has(TZ1)} ${gTz.has(TZ2)}`);
+  check('7.5 zona horaria', 'Guest: ve el de Costa Rica, posterior en hora exacta', 'true', String(gTz.has(TZ3)));
+  check('7.5 zona horaria', 'Guest: en la zona de la base, igual que siempre', 'true', String(gTz.has(TZ5)));
+  const bTz = workoutIds((await syncAll(B.token)).changes);
+  check('7.5 zona horaria', 'bloqueado: no ve el de Costa Rica, posterior a su bloqueo en hora exacta', 'false', String(bTz.has(TZ4)));
+  const oTz = (await syncAll(O.token)).changes.find((change) => change.kind === 'workout' && change.id === TZ3);
+  check('7.5 zona horaria', '/sync/changes trae el desfase', dbOffset - 60, oTz?.workout?.utcOffset);
+  check('7.5 zona horaria', 'y null en el que no lo trae', 'null', String((await syncAll(O.token)).changes.find((change) => change.kind === 'workout' && change.id === TZ2)?.workout?.utcOffset));
+
   // La ventana crece: el Guest pasa a Owner y le llegan los trabajos viejos, aunque no cambiaron.
   const cursorG = (await syncAll(G.token)).cursor;
   await db.query("UPDATE userhorse SET accessType = 'Owner', registerDate = registerDate WHERE idUser = ? AND idHorse = ?", [G.id, H]);

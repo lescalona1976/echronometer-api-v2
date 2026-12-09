@@ -23,6 +23,8 @@ export type WorkoutRecord = {
   idHorse: string;
   // Hora local del teléfono, sin zona: «AAAA-MM-DDTHH:MM:SS».
   date: string | null;
+  // El desfase con UTC de `date`, en minutos; null en los trabajos viejos y en los del API 1 (04 § 7.5).
+  utcOffset: number | null;
   trainer: string;
   jockey: string;
   racecourse: string;
@@ -79,7 +81,7 @@ export type CommentRecord = {
 
 // Los campos que el teléfono puede escribir (4.2). Nunca `media`, `status`, `speed`, `createdBy`, `updatedBy` ni `registerDate`.
 export const WORKOUT_FIELDS = [
-  'date', 'trainer', 'jockey', 'racecourse', 'surface', 'distance', 'workoutType', 'trackCondition', 'weatherData',
+  'date', 'utcOffset', 'trainer', 'jockey', 'racecourse', 'surface', 'distance', 'workoutType', 'trackCondition', 'weatherData',
   'customColor', 'isCalendar', 'comments', 'isVisibleComments', 'sessionId', 'actualDistanceFurlongs',
 ] as const;
 export type WorkoutField = (typeof WORKOUT_FIELDS)[number];
@@ -359,6 +361,7 @@ export function workoutView(context: WorkoutContext, idUser: string) {
       id: w.id,
       idHorse: context.horseless ? null : w.idHorse,
       date: w.date,
+      utcOffset: w.utcOffset,
       trainer: w.trainer,
       jockey: w.jockey,
       racecourse: w.racecourse,

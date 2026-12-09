@@ -19,18 +19,26 @@ import {
 const HORSE_JOIN = `LEFT JOIN horse h ON h.id = w.idHorse AND w.idHorse NOT IN ('', '${ZERO_HORSE}')
   LEFT JOIN userhorse uh ON uh.idHorse = h.id AND uh.idUser = ?`;
 
+// ¿El trabajo es anterior a una fecha del acceso? Con su desfase (04 § 7.5), en hora exacta: los segundos UTC del trabajo
+// (`date − utcOffset`) contra `UNIX_TIMESTAMP` de la fecha del acceso, que la base guarda en su propia zona (EST en el droplet).
+// Sin desfase (los viejos y los del API 1), la regla de siempre: la hora del teléfono contra la de la base.
+function before(access: string): string {
+  return `IF(w.utcOffset IS NULL, w.date < ${access},
+      TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', w.date) - w.utcOffset * 60 < UNIX_TIMESTAMP(${access}))`;
+}
+
 // Quién ve (04 § 3), con la fecha del trabajo como el API actual (searchWorkouts, línea 514). Las fechas del acceso con
 // COALESCE, para las filas que cree el API actual sin los triggers de la 002b. Lleva un parámetro: el usuario (el creador).
 const VISIBLE = `w.status = 1 AND (
     (h.id IS NULL AND w.createdBy = ?)
     OR (uh.id IS NOT NULL AND (
          uh.accessType IN ('Owner', 'Trainer')
-      OR (uh.accessType IN ('Blocked', 'Suspended') AND w.date < COALESCE(uh.accessChangedAt, uh.registerDate))
-      OR (uh.accessType NOT IN ('Owner', 'Trainer', 'Blocked', 'Suspended') AND w.date >= COALESCE(uh.firstAccessAt, uh.registerDate))
+      OR (uh.accessType IN ('Blocked', 'Suspended') AND ${before('COALESCE(uh.accessChangedAt, uh.registerDate)')})
+      OR (uh.accessType NOT IN ('Owner', 'Trainer', 'Blocked', 'Suspended') AND NOT ${before('COALESCE(uh.firstAccessAt, uh.registerDate)')})
     ))
   )`;
 
-const WORKOUT_COLUMNS = `w.id, w.idHorse, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, w.trainer, w.jockey, w.racecourse, w.surface,
+const WORKOUT_COLUMNS = `w.id, w.idHorse, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, w.utcOffset, w.trainer, w.jockey, w.racecourse, w.surface,
   w.distance, w.workoutType, w.workoutTime, w.trackCondition, w.weatherData, w.media, w.customColor, w.isCalendar, w.comments,
   w.isVisibleComments, w.status, w.sessionId, w.actualDistanceFurlongs, UNIX_TIMESTAMP(w.registerDate) AS registerDateTs,
   w.createdBy, w.updatedBy, w.version, UNIX_TIMESTAMP(w.updatedAt) AS updatedAtTs,
@@ -79,6 +87,7 @@ function toWorkout(row: RowDataPacket): WorkoutRecord {
     id: String(row.id),
     idHorse: String(row.idHorse ?? ''),
     date: row.date ?? null,
+    utcOffset: row.utcOffset === null || row.utcOffset === undefined ? null : Number(row.utcOffset),
     trainer: String(row.trainer ?? ''),
     jockey: String(row.jockey ?? ''),
     racecourse: String(row.racecourse ?? ''),
@@ -304,7 +313,7 @@ export class WorkoutsRepository implements WorkoutsStore {
         'sync_tombstone',
         `INSERT INTO sync_tombstone (entity, entityId, idUser, idHorse, payload)
          SELECT 'workout', w.id, NULL, NULLIF(w.idHorse, ''),
-                JSON_OBJECT('id', w.id, 'idHorse', w.idHorse, 'date', w.date, 'trainer', w.trainer, 'jockey', w.jockey,
+                JSON_OBJECT('id', w.id, 'idHorse', w.idHorse, 'date', w.date, 'utcOffset', w.utcOffset, 'trainer', w.trainer, 'jockey', w.jockey,
                             'racecourse', w.racecourse, 'surface', w.surface, 'distance', w.distance, 'workoutType', w.workoutType,
                             'workoutTime', w.workoutTime, 'speed', w.speed, 'trackCondition', w.trackCondition,
                             'weatherData', w.weatherData, 'media', w.media, 'customColor', w.customColor, 'isCalendar', w.isCalendar,

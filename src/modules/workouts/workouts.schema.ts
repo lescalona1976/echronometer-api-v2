@@ -43,6 +43,8 @@ export const putWorkoutSchema = z
     baseVersion: z.number().int().min(0),
     idHorse: id.nullable().optional(),
     date: localDateTime.optional(),
+    // El desfase con UTC de la hora del lugar, en minutos (Costa Rica: −360). Lo toma el teléfono al cronometrar (04 § 7.5).
+    utcOffset: z.number().int().min(-720).max(840).nullable().optional(),
     laps: z
       .array(lapTotal)
       .min(1)

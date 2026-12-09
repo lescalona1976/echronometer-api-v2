@@ -25,6 +25,7 @@ import {
   type WorkoutsStore,
   type WorkoutWrite,
 } from '../src/modules/workouts/workouts.model.js';
+import { putWorkoutSchema } from '../src/modules/workouts/workouts.schema.js';
 import { WorkoutsService } from '../src/modules/workouts/workouts.service.js';
 import { mergeSorted } from '../src/shared/syncSources.js';
 import { fcmMessage, isFid } from '../src/shared/push.js';
@@ -88,7 +89,7 @@ describe('laps (§ 7.4)', () => {
 
 function record(overrides: Partial<WorkoutRecord> = {}): WorkoutRecord {
   return {
-    id: randomUUID(), idHorse: 'h1', date: '2026-12-08T06:42:10', trainer: '', jockey: '', racecourse: '', surface: 'Dirt',
+    id: randomUUID(), idHorse: 'h1', date: '2026-12-08T06:42:10', utcOffset: null, trainer: '', jockey: '', racecourse: '', surface: 'Dirt',
     distance: '05 Furlongs', workoutType: 'Breezing', workoutTime: '', trackCondition: 'good', weatherData: null, media: null,
     customColor: '', isCalendar: 0, comments: '', isVisibleComments: 0, status: 1, sessionId: null, actualDistanceFurlongs: null,
     registerDate: null, createdBy: 'trainer', updatedBy: 'trainer', version: 1, updatedAt: '', ...overrides,
@@ -283,6 +284,21 @@ describe('PUT /workouts/:id (4.2)', () => {
     expect((created.body as { laps: unknown[] }).laps).toHaveLength(3);
     expect((await service.putWorkout('trainer', id, NEW)).status).toBe(200);
     expect(await code(service.putWorkout('trainer', id, { baseVersion: 5, trainer: 'x' }))).toBe('VERSION_CONFLICT');
+  });
+
+  it('keeps the place offset (§ 7.5): validated from −720 to 840, returned in the view, and a retry with it is still a retry', async () => {
+    expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), utcOffset: -360 }).success).toBe(true);
+    expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), utcOffset: null }).success).toBe(true);
+    expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), utcOffset: -721 }).success).toBe(false);
+    expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), utcOffset: 841 }).success).toBe(false);
+    expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), utcOffset: 330.5 }).success).toBe(false);
+    const { service } = build();
+    const id = randomUUID();
+    const created = await service.putWorkout('trainer', id, { ...NEW, utcOffset: -360 });
+    expect((created.body as { workout: { utcOffset: number | null } }).workout.utcOffset).toBe(-360);
+    expect((await service.putWorkout('trainer', id, { ...NEW, utcOffset: -360 })).status).toBe(200);
+    const old = await service.putWorkout('trainer', randomUUID(), NEW);
+    expect((old.body as { workout: { utcOffset: number | null } }).workout.utcOffset).toBeNull();
   });
 
   it('only Owner and Trainer create in a horse; an unknown or foreign horse waits as PARENT_NOT_FOUND', async () => {
