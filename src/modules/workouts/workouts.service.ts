@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { AppError } from '../../core/errors.js';
 import { requireActiveUser } from '../../shared/activeUser.js';
 import { MESSAGES } from '../../shared/messages.js';
 import type { ChangeSource, SyncCursor, SyncRow } from '../../shared/syncSources.js';
 import type { AuthRepository } from '../auth/auth.repository.js';
 import { isBlocked } from '../horses/horses.model.js';
+import { shareTokenHash } from '../horses/horses.service.js';
 import {
   WORKOUT_FIELDS,
   blockedIn,
@@ -13,16 +14,28 @@ import {
   commentView,
   isHorseless,
   lapInserts,
+  publicShareView,
   sameFields,
   sameLaps,
   workoutView,
   type WorkoutChangeRow,
   type WorkoutContext,
+  type ShareOptions,
   type WorkoutFields,
   type WorkoutsStore,
   type WorkoutWrite,
 } from './workouts.model.js';
+import type { WorkoutNoticeSink } from './workouts.notices.js';
 import type { CommentInput, PutWorkoutInput, WorkoutMarksInput } from './workouts.schema.js';
+
+export type WorkoutsOptions = {
+  // El aviso al crear (4.2). Sin él, no se avisa (las pruebas que no lo miran).
+  notices?: WorkoutNoticeSink;
+  // La llave del código de los enlaces (4.7) y la raíz pública donde se abren.
+  shareSecret?: string;
+  publicBaseUrl?: string;
+  newId?: () => string;
+};
 
 type Result<T> = { status: number; body: T };
 
@@ -31,8 +44,12 @@ export class WorkoutsService implements ChangeSource {
   constructor(
     private readonly users: AuthRepository,
     private readonly store: WorkoutsStore,
-    private readonly newId: () => string = randomUUID,
+    private readonly options: WorkoutsOptions = {},
   ) {}
+
+  private newId(): string {
+    return (this.options.newId ?? randomUUID)();
+  }
 
   // 4.2: crear o editar, idempotente, con `baseVersion`. Los lapsos, una sola vez; el caballo, solo a uno sin caballo.
   async putWorkout(idUser: string, idWorkout: string, input: PutWorkoutInput): Promise<Result<unknown>> {
@@ -53,8 +70,11 @@ export class WorkoutsService implements ChangeSource {
           await this.requireCreateIn(idUser, idHorse, 'PARENT_NOT_FOUND');
           write.idHorse = idHorse;
         }
-        if (laps) Object.assign(write, lapInserts(laps, this.newId));
+        if (laps) Object.assign(write, lapInserts(laps, () => this.newId()));
         if (await this.store.createWorkout(idUser, idWorkout, write)) {
+          // El aviso del API 1 (líneas 863-889): agendado, o ejecutado con sus lapsos.
+          if (fields.isCalendar === 1) this.options.notices?.created(idUser, idWorkout, 'scheduled');
+          else if (laps && laps.length > 0) this.options.notices?.created(idUser, idWorkout, 'executed');
           return { status: 201, body: await this.view(idUser, idWorkout) };
         }
         continue;
@@ -83,12 +103,14 @@ export class WorkoutsService implements ChangeSource {
       }
       if (laps !== undefined && !lapsSame) {
         if (context.laps.length > 0) throw new AppError('LAPS_LOCKED', MESSAGES.LAPS_LOCKED);
-        Object.assign(write, lapInserts(laps, this.newId));
+        Object.assign(write, lapInserts(laps, () => this.newId()));
       }
       if (Object.keys(fields).length === 0 && write.idHorse === undefined && write.laps === undefined) {
         return { status: 200, body: workoutView(context, idUser) };
       }
       if (await this.store.updateWorkout(idUser, idWorkout, baseVersion, write)) {
+        // Ejecutar un agendado avisa una vez, al recibir sus lapsos (API 1, línea 1104). El API 1 avisaba en cada PUT con lapsos.
+        if (write.laps !== undefined && (fields.isCalendar ?? workout.isCalendar) === 0) this.options.notices?.created(idUser, idWorkout, 'executed');
         return { status: 200, body: await this.view(idUser, idWorkout) };
       }
       // Alguien escribió entre la lectura y el UPDATE.
@@ -135,6 +157,55 @@ export class WorkoutsService implements ChangeSource {
     if (!context) return { removed: false };
     this.requireEditor(context, idUser);
     return { removed: (await this.store.deleteWorkout(idWorkout)) !== null };
+  }
+
+  // 4.7: el enlace para mandar el trabajo a alguien sin cuenta. Comparte quien lo edita: el Owner, cualquiera; el Trainer, los
+  // suyos; sin caballo, su creador. El mismo trabajo, la misma persona y los mismos interruptores dan el mismo enlace (N7).
+  async createShareLink(idUser: string, idWorkout: string, options: ShareOptions): Promise<Result<unknown>> {
+    const context = await this.start(idUser, idWorkout);
+    if (!context) throw new AppError('WORKOUT_NOT_FOUND', MESSAGES.WORKOUT_NOT_FOUND);
+    this.requireEditor(context, idUser);
+    const code = this.shareCode(idWorkout, idUser, options);
+    const tokenHash = shareTokenHash(code);
+    const existing = await this.store.findShareLink(tokenHash);
+    if (!existing) {
+      await this.store.createShareLink({
+        id: this.newId(),
+        idUser,
+        idWorkout,
+        tokenHash,
+        sharePhoto: options.photos ? 1 : 0,
+        shareVideo: options.videos ? 1 : 0,
+        shareAudio: options.audios ? 1 : 0,
+        shareMoreI: options.details ? 1 : 0,
+      });
+    }
+    return { status: existing ? 200 : 201, body: { url: `${this.publicBaseUrl()}/w/${code}`, options } };
+  }
+
+  // 4.7, sin sesión: el código es el permiso. Como Caballos (resolveLink), el enlace deja de servir si quien lo generó ya no
+  // puede compartirlo; y como el API 1, un agendado todavía no se muestra.
+  async publicShare(code: string) {
+    const notFound = () => new AppError('SHARE_LINK_NOT_FOUND', MESSAGES.SHARE_LINK_NOT_FOUND);
+    const link = await this.store.findShareLink(shareTokenHash(code));
+    if (!link) throw notFound();
+    const [context, sharer] = await Promise.all([this.store.context(link.idUser, link.idWorkout), this.store.sharer(link.idUser)]);
+    if (!context || !sharer || sharer.status !== 1 || context.workout.isCalendar === 1) throw notFound();
+    if (!context.visible || blockedIn(context) || !canEditWorkout(context, link.idUser)) throw notFound();
+    const horse = context.horseless ? null : await this.store.publicHorse(context.workout.idHorse);
+    const options = { photos: link.sharePhoto === 1, videos: link.shareVideo === 1, audios: link.shareAudio === 1, details: link.shareMoreI === 1 };
+    return publicShareView(context, options, horse, { firstName: sharer.firstName, lastName: sharer.lastName });
+  }
+
+  // 128 bits de un HMAC: el mismo enlace sin guardar el código en claro (04, 4.7). La base guarda solo su huella.
+  private shareCode(idWorkout: string, idUser: string, options: ShareOptions): string {
+    if (!this.options.shareSecret) throw new AppError('INTERNAL_ERROR', 'Share links are not configured.');
+    const flags = [options.photos, options.videos, options.audios, options.details].map((flag) => (flag ? '1' : '0')).join('');
+    return createHmac('sha256', this.options.shareSecret).update(`workout-share|${idWorkout}|${idUser}|${flags}`).digest().subarray(0, 16).toString('base64url');
+  }
+
+  private publicBaseUrl(): string {
+    return this.options.publicBaseUrl ?? '';
   }
 
   // La fuente de Trabajos en /sync/changes (4.1).

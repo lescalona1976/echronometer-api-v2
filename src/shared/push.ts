@@ -1,0 +1,94 @@
+import type { Logger } from 'pino';
+import type { Config } from '../core/config.js';
+
+// Un aviso push, con la misma forma que manda el API 1 (`push-notification.service.js`, droplet): la 2.3.1 y la 2.5 lo leen igual.
+export type PushNotice = {
+  title: string;
+  body: string;
+  // Todo en texto: FCM solo acepta cadenas en `data`.
+  data: Record<string, string>;
+  // Agrupa en iOS y reemplaza en Android: un hilo por caballo, como el API 1.
+  threadId: string;
+  imageUrl: string | null;
+};
+
+export type PushResult = { sent: number; failed: number };
+
+export interface PushSender {
+  send(tokens: string[], notice: PushNotice): Promise<PushResult>;
+}
+
+// FCM acepta hasta 500 tokens por envío.
+const BATCH = 500;
+
+type Messaging = { sendEachForMulticast(message: Record<string, unknown>): Promise<{ successCount: number; failureCount: number }> };
+
+// El envío real, con firebase-admin, como el API 1. Apagado (fuera de producción, o sin `PUSH_ENABLED`) no carga Firebase ni
+// manda nada: solo lo anota en el registro.
+export class FirebasePush implements PushSender {
+  private messaging: Promise<Messaging> | null = null;
+
+  constructor(
+    private readonly config: Config['push'],
+    private readonly logger: Logger,
+  ) {}
+
+  async send(tokens: string[], notice: PushNotice): Promise<PushResult> {
+    if (tokens.length === 0) return { sent: 0, failed: 0 };
+    if (!this.config.enabled) {
+      this.logger.info({ tokens: tokens.length, title: notice.title }, 'Push disabled, not sent');
+      return { sent: 0, failed: 0 };
+    }
+    const messaging = await this.connect();
+    let sent = 0;
+    let failed = 0;
+    for (let start = 0; start < tokens.length; start += BATCH) {
+      const response = await messaging.sendEachForMulticast(fcmMessage(tokens.slice(start, start + BATCH), notice));
+      sent += response.successCount;
+      failed += response.failureCount;
+    }
+    this.logger.info({ sent, failed, title: notice.title }, 'Push sent');
+    return { sent, failed };
+  }
+
+  // Firebase se carga la primera vez que hace falta, con la cuenta de servicio del droplet.
+  private connect(): Promise<Messaging> {
+    this.messaging ??= (async () => {
+      const { cert, getApps, initializeApp } = await import('firebase-admin/app');
+      const { getMessaging } = await import('firebase-admin/messaging');
+      const app = getApps()[0] ?? initializeApp({ credential: cert(this.config.serviceAccountPath) });
+      return getMessaging(app) as unknown as Messaging;
+    })();
+    return this.messaging;
+  }
+}
+
+// El mensaje del API 1, campo por campo: sonido `first_call`, canal `equitime_chronometer_id`, hilo y la imagen si la hay.
+export function fcmMessage(tokens: string[], notice: PushNotice): Record<string, unknown> {
+  const { title, body, threadId, imageUrl } = notice;
+  return {
+    tokens,
+    notification: { title, body, ...(imageUrl ? { image: imageUrl } : {}) },
+    data: { ...notice.data, timestamp: new Date().toISOString() },
+    apns: {
+      headers: { 'apns-priority': '10', 'apns-push-type': 'alert', 'apns-collapse-id': threadId },
+      payload: { aps: { alert: { title, body }, sound: 'first_call.caf', badge: 1, 'mutable-content': 1, 'thread-id': threadId } },
+      ...(imageUrl ? { fcmOptions: { imageUrl } } : {}),
+    },
+    android: {
+      priority: 'high',
+      collapseKey: threadId,
+      notification: {
+        title,
+        body,
+        sound: 'first_call',
+        channelId: 'equitime_chronometer_id',
+        priority: 'high',
+        defaultSound: false,
+        defaultVibrateTimings: true,
+        tag: threadId,
+        ...(imageUrl ? { imageUrl } : {}),
+      },
+    },
+  };
+}

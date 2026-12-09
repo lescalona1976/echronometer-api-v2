@@ -81,3 +81,17 @@ export const commentSchema = z
 export type PutWorkoutInput = z.infer<typeof putWorkoutSchema>;
 export type WorkoutMarksInput = z.infer<typeof workoutMarksSchema>;
 export type CommentInput = z.infer<typeof commentSchema>;
+
+// 4.7: los interruptores de la 2.3.1 (`sharePhoto`, `shareVideo`, `shareAudio` y `shareMoreI`). Lo básico va siempre.
+export const shareLinkSchema = z
+  .object({
+    photos: z.boolean().default(false),
+    videos: z.boolean().default(false),
+    audios: z.boolean().default(false),
+    details: z.boolean().default(false),
+  })
+  .strict();
+export type ShareLinkInput = z.infer<typeof shareLinkSchema>;
+
+// El código del enlace: 128 bits en base64url, como el de Caballos.
+export const shareCodeParamsSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{22}$/) }).strict();

@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import { AppError } from '../../core/errors.js';
 import { requireActiveUser } from '../../shared/activeUser.js';
+import type { PushTokens } from '../../shared/pushTokens.js';
 import type { AttemptLimiter } from '../../shared/attemptLimiter.js';
 import { MAIL_LANGUAGES, type Mailer, type MailLanguage } from '../../shared/mail.js';
 import { MESSAGES } from '../../shared/messages.js';
@@ -41,7 +42,16 @@ export class MeService {
     private readonly mailer: Mailer,
     private readonly logger: Logger,
     private readonly now: () => number = Date.now,
+    // El token de FCM del aparato (como eAuction 2.0, PUT /me/push-token): sin él, el aviso de Trabajos (04, 4.2) no llega.
+    private readonly pushTokens: Pick<PushTokens, 'save'> | null = null,
   ) {}
+
+  async savePushToken(claims: TokenClaims, fcmToken: string): Promise<{ saved: boolean }> {
+    await this.activeUser(claims.idUser);
+    if (!this.pushTokens) throw new Error('Push tokens are not configured');
+    await this.pushTokens.save(claims, fcmToken);
+    return { saved: true };
+  }
 
   async getProfile(idUser: string): Promise<PublicUser> {
     return toPublicUser(await this.activeUser(idUser));

@@ -115,6 +115,102 @@ export interface WorkoutsStore {
   changes(idUser: string, after: Cursor | null, limit: number): Promise<WorkoutChangeRow[]>;
   contexts(idUser: string, idWorkouts: string[]): Promise<WorkoutContext[]>;
   comments(ids: string[]): Promise<CommentRecord[]>;
+  // 4.2, el aviso: los datos del trabajo y de quien lo hizo, quiénes lo ven (sin él) y sus tokens de FCM.
+  noticeSubject(idActor: string, idWorkout: string): Promise<NoticeSubject | null>;
+  noticeRecipients(idActor: string, idWorkout: string): Promise<string[]>;
+  saveNotices(idUsers: string[], title: string, body: string, payload: string): Promise<void>;
+  fcmTokens(idUsers: string[]): Promise<string[]>;
+  // 4.7: el enlace por su huella; crearlo no duplica la misma huella.
+  findShareLink(tokenHash: string): Promise<ShareLinkRow | null>;
+  createShareLink(row: Omit<ShareLinkRow, 'registerDate'>): Promise<void>;
+  sharer(idUser: string): Promise<{ firstName: string; lastName: string; status: number } | null>;
+  publicHorse(idHorse: string): Promise<Record<string, unknown> | null>;
+}
+
+// 4.2, el aviso al crear o al ejecutar un agendado (API 1: fcm.service.js, droplet).
+export type NoticeKind = 'scheduled' | 'executed';
+export type NoticeSubject = { idWorkout: string; date: string; idHorse: string; horseName: string | null; media: unknown; actorName: string };
+
+// El título, el cuerpo y el `payload` del API 1, palabra por palabra: la 2.3.1 lee `typeElement`, `workoutId`, `idHorse` y
+// `horseName` (main.dart:431-562). La fecha, M/D/YYYY como `toLocaleDateString()` en el droplet, pero de la hora del teléfono.
+export function noticeContent(kind: NoticeKind, subject: NoticeSubject, idActor: string) {
+  const [year, month, day] = subject.date.slice(0, 10).split('-').map(Number);
+  const dateStr = `${month}/${day}/${year}`;
+  const horseName = subject.horseName || 'Unassigned';
+  const who = subject.actorName || 'Unknown User';
+  const imageUrl = noticeImage(subject.media);
+  if (kind === 'scheduled') {
+    return {
+      title: 'Workout Scheduled',
+      body: horseName === 'Unassigned' ? `${who} scheduled a workout for ${dateStr}` : `${who} scheduled a workout for ${horseName} on ${dateStr}`,
+      payload: {
+        typeElement: 'schedule_workout', workoutId: subject.idWorkout, idHorse: subject.idHorse, horseName,
+        scheduledDate: subject.date, scheduledBy: idActor, scheduledByName: who, ...(imageUrl ? { imageUrl } : {}),
+      },
+      imageUrl,
+    };
+  }
+  return {
+    title: 'Workout Completed',
+    body: horseName === 'Unassigned' ? `${who} completed a workout on ${dateStr}` : `${who} completed a workout for ${horseName} on ${dateStr}`,
+    payload: {
+      typeElement: 'new_workout', workoutId: subject.idWorkout, idHorse: subject.idHorse, horseName,
+      executedDate: subject.date, executedBy: idActor, executedByName: who, ...(imageUrl ? { imageUrl } : {}),
+    },
+    imageUrl,
+  };
+}
+
+// La primera foto, y si no hay, el primer video, como el API 1; pero solo de los archivos públicos: el aviso llega también a
+// quien no ve los privados ni los de equipo.
+function noticeImage(media: unknown): string | null {
+  const all = mediaList(media).filter((item) => audienceOf(item) === 'public');
+  const first = all.find((item) => String(item.type ?? '').startsWith('image/')) ?? all.find((item) => String(item.type ?? '').startsWith('video/'));
+  const filename = typeof first?.filename === 'string' ? first.filename : '';
+  if (!filename) return null;
+  return /^https?:\/\//.test(filename) ? filename : `https://${filename}`;
+}
+
+// 4.7: un enlace para mandar el trabajo a alguien sin cuenta.
+export type ShareOptions = { photos: boolean; videos: boolean; audios: boolean; details: boolean };
+export type ShareLinkRow = {
+  id: string;
+  idUser: string;
+  idWorkout: string;
+  tokenHash: string;
+  sharePhoto: number;
+  shareVideo: number;
+  shareAudio: number;
+  shareMoreI: number;
+  registerDate: string;
+};
+
+// La vista pública (sin sesión) de un trabajo compartido. Básico, siempre: el caballo, la fecha, la distancia, el tiempo y los
+// lapsos. «Más información», si se pidió: entrenador, jinete, tipo, hipódromo, pista y su estado (textos de la 2.3.1,
+// `basicInformationDetail` y `moreInformationDetail`). Archivos: solo los públicos, de los tipos elegidos. Nunca los comentarios
+// ni el clima, que la página del API 1 tampoco mostraba.
+export function publicShareView(context: WorkoutContext, options: ShareOptions, horse: Record<string, unknown> | null, sharedBy: { firstName: string; lastName: string }) {
+  const w = context.workout;
+  const kinds = [options.photos ? 'image/' : null, options.videos ? 'video/' : null, options.audios ? 'audio/' : null].filter((kind): kind is string => kind !== null);
+  const media = mediaList(w.media)
+    .filter((item) => audienceOf(item) === 'public' && kinds.some((kind) => String(item.type ?? '').startsWith(kind)))
+    .map((item) => ({ url: item.filename, type: item.type, uploadedAt: item.uploadedAt ?? null }));
+  return {
+    workout: {
+      id: w.id,
+      date: w.date,
+      distance: w.distance,
+      workoutTime: w.workoutTime,
+      ...(options.details
+        ? { trainer: w.trainer, jockey: w.jockey, workoutType: w.workoutType, racecourse: w.racecourse, surface: w.surface, trackCondition: w.trackCondition }
+        : {}),
+    },
+    laps: normalizeLaps(context.laps),
+    horse,
+    media,
+    sharedBy,
+    options,
+  };
 }
 
 export function isHorseless(idHorse: string | null | undefined): boolean {
@@ -221,6 +317,11 @@ function mediaList(media: unknown): MediaItem[] {
 
 // § 6.4: `moment` de un audio. `team` = durante; `additional` guardado a menos de 5 s de otro archivo del mismo trabajo =
 // durante; el resto de `additional`, después. Fotos, videos y lo demás no llevan momento.
+// Sin `audience`, o con uno que no conozco, el archivo es público (04, 4.1; N3).
+function audienceOf(item: MediaItem): Audience {
+  return (AUDIENCES as readonly unknown[]).includes(item.audience) ? (item.audience as Audience) : 'public';
+}
+
 function momentOf(item: MediaItem, all: MediaItem[]): 'during' | 'after' | null {
   if (typeof item.moment === 'string') return item.moment === 'during' || item.moment === 'after' ? item.moment : null;
   if (!String(item.type ?? '').startsWith('audio/')) return null;
@@ -238,7 +339,7 @@ export function mediaView(context: WorkoutContext, idUser: string): MediaItem[] 
   const all = mediaList(context.workout.media);
   const seesPrivate = context.horseless ? context.workout.createdBy === idUser : context.accessType === 'Owner';
   return all
-    .map((item): MediaItem => ({ ...item, audience: (AUDIENCES as readonly unknown[]).includes(item.audience) ? item.audience : 'public', moment: momentOf(item, all) }))
+    .map((item): MediaItem => ({ ...item, audience: audienceOf(item), moment: momentOf(item, all) }))
     .filter((item) => item.audience !== 'private' || seesPrivate || item.uploadedBy === idUser);
 }
 

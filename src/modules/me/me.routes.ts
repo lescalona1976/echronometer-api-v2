@@ -7,11 +7,13 @@ import {
   changePasswordSchema,
   deleteAccountSchema,
   preferencesSchema,
+  pushTokenSchema,
   supportSchema,
   updateProfileSchema,
   type ChangePasswordInput,
   type DeleteAccountInput,
   type PreferencesInput,
+  type PushTokenInput,
   type SupportInput,
   type UpdateProfileInput,
 } from './me.schema.js';
@@ -65,6 +67,11 @@ export function meRoutes({ requireAuth, service, sessions, accessLog }: MeRouteD
   router.get('/preferences', async (_req, res) => {
     const { idUser } = res.locals.auth as TokenClaims;
     res.json(await service.getPreferences(idUser));
+  });
+
+  router.put('/push-token', validate(pushTokenSchema), async (_req, res) => {
+    const { fcmToken } = res.locals.body as PushTokenInput;
+    res.json(await service.savePushToken(res.locals.auth as TokenClaims, fcmToken));
   });
 
   router.put('/preferences', validate(preferencesSchema), async (_req, res) => {

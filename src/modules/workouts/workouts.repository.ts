@@ -6,6 +6,8 @@ import {
   type Cursor,
   type LapRow,
   type Marks,
+  type NoticeSubject,
+  type ShareLinkRow,
   type WorkoutChangeRow,
   type WorkoutContext,
   type WorkoutRecord,
@@ -354,6 +356,110 @@ export class WorkoutsRepository implements WorkoutsStore {
   // El trabajo con mi nivel, si lo veo, sus lapsos y mis marcas. `onlyVisible` para /sync/changes.
   // Las tres consultas van a la vez: los ids ya se conocen, y cada ida a la base cuenta (04, sección 10, tiempos). Los lapsos y las
   // marcas de un trabajo que no se ve se leen de más y se descartan abajo.
+  // 4.2, el aviso. El trabajo con su caballo y el nombre de quien lo hizo (API 1: getUserInfo y getHorseName).
+  async noticeSubject(idActor: string, idWorkout: string): Promise<NoticeSubject | null> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT w.id, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, IF(h.id IS NULL, '', h.id) AS idHorse, h.name AS horseName, w.media,
+              TRIM(CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, ''))) AS actorName
+         FROM workout w
+         LEFT JOIN horse h ON h.id = w.idHorse AND w.idHorse NOT IN ('', '${ZERO_HORSE}')
+         LEFT JOIN user u ON u.id = ?
+        WHERE w.id = ?`,
+      [idActor, idWorkout],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      idWorkout: String(row.id),
+      date: String(row.date ?? ''),
+      idHorse: String(row.idHorse ?? ''),
+      horseName: row.horseName === null || row.horseName === undefined ? null : String(row.horseName),
+      media: row.media,
+      actorName: String(row.actorName ?? ''),
+    };
+  }
+
+  // Quienes ven el trabajo (04 § 3), con la cuenta activa, menos quien lo hizo. El API 1 avisaba a todos los del caballo, también
+  // al bloqueado y al Guest que no lo ve. Sin caballo, a nadie: solo lo ve su creador.
+  async noticeRecipients(idActor: string, idWorkout: string): Promise<string[]> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT DISTINCT uh.idUser
+         FROM workout w
+         JOIN horse h ON h.id = w.idHorse AND w.idHorse NOT IN ('', '${ZERO_HORSE}')
+         JOIN userhorse uh ON uh.idHorse = h.id
+         JOIN user u ON u.id = uh.idUser AND u.status = 1
+        WHERE w.id = ? AND uh.idUser <> ? AND ${VISIBLE}`,
+      [idWorkout, idActor, idActor],
+    );
+    return rows.map((row) => String(row.idUser));
+  }
+
+  // Una fila por destinatario, como saveNotificationToDatabase del API 1: la 2.3.1 las lee en su lista de notificaciones.
+  async saveNotices(idUsers: string[], title: string, body: string, payload: string): Promise<void> {
+    if (idUsers.length === 0) return;
+    await this.db.query(
+      `INSERT INTO notification (idUser, idNotification, title, body, payload, token, registerDate, lastAccessDate, status)
+       SELECT u.id, CONCAT('notif_', UUID()), ?, ?, ?, '', NOW(), NOW(), 0 FROM user u WHERE u.id IN (?)`,
+      [title, body, payload, idUsers],
+    );
+  }
+
+  async fcmTokens(idUsers: string[]): Promise<string[]> {
+    if (idUsers.length === 0) return [];
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      "SELECT DISTINCT token FROM usertoken WHERE idUser IN (?) AND tokenType = 'fcm'",
+      [idUsers],
+    );
+    return rows.map((row) => String(row.token));
+  }
+
+  // 4.7: el enlace por su huella. `shareBasicI` va siempre en 1 y `idUserShared` vacío, como los deja la 2.3.1.
+  async findShareLink(tokenHash: string): Promise<ShareLinkRow | null> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT id, idUser, idWorkout, tokenHash, sharePhoto, shareVideo, shareAudio, shareMoreI,
+              DATE_FORMAT(registerDate, '%Y-%m-%dT%H:%i:%s') AS registerDate
+         FROM shareworkout WHERE tokenHash = ? LIMIT 1`,
+      [tokenHash],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      idUser: String(row.idUser),
+      idWorkout: String(row.idWorkout),
+      tokenHash: String(row.tokenHash),
+      sharePhoto: Number(row.sharePhoto),
+      shareVideo: Number(row.shareVideo),
+      shareAudio: Number(row.shareAudio),
+      shareMoreI: Number(row.shareMoreI),
+      registerDate: String(row.registerDate),
+    };
+  }
+
+  // La huella es única: si dos toques llegan a la vez, el segundo no inserta y los dos devuelven el mismo enlace.
+  async createShareLink(row: Omit<ShareLinkRow, 'registerDate'>): Promise<void> {
+    await this.db.query(
+      `INSERT IGNORE INTO shareworkout (id, idUser, idWorkout, surfaceUrl, sharePhoto, shareVideo, shareAudio, shareBasicI, shareMoreI, idUserShared, tokenHash)
+       VALUES (?, ?, ?, '', ?, ?, ?, 1, ?, '', ?)`,
+      [row.id, row.idUser, row.idWorkout, row.sharePhoto, row.shareVideo, row.shareAudio, row.shareMoreI, row.tokenHash],
+    );
+  }
+
+  async sharer(idUser: string): Promise<{ firstName: string; lastName: string; status: number } | null> {
+    const [rows] = await this.db.query<RowDataPacket[]>('SELECT firstName, lastName, status FROM user WHERE id = ?', [idUser]);
+    const row = rows[0];
+    return row ? { firstName: String(row.firstName ?? ''), lastName: String(row.lastName ?? ''), status: Number(row.status) } : null;
+  }
+
+  // Los datos del caballo que la página pública puede mostrar: los «datos del caballo» de la 2.3.1, sin fotos ni notas.
+  async publicHorse(idHorse: string): Promise<Record<string, unknown> | null> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      "SELECT name, breed, gender, color, DATE_FORMAT(dob, '%Y-%m-%d') AS dob, sire, dame FROM horse WHERE id = ?",
+      [idHorse],
+    );
+    return rows[0] ? { ...rows[0] } : null;
+  }
+
   private async contextsOf(idUser: string, ids: string[], onlyVisible: boolean): Promise<WorkoutContext[]> {
     const [[rows], [lapRows], [markRows]] = await Promise.all([
       this.db.query<RowDataPacket[]>(

@@ -16,7 +16,9 @@ import { HorsesRepository } from './modules/horses/horses.repository.js';
 import { horseRoutes, shareLinkRoutes, syncRoutes } from './modules/horses/horses.routes.js';
 import { HorsesService } from './modules/horses/horses.service.js';
 import { WorkoutsRepository } from './modules/workouts/workouts.repository.js';
-import { workoutRoutes } from './modules/workouts/workouts.routes.js';
+import { workoutRoutes, workoutShareRoutes } from './modules/workouts/workouts.routes.js';
+import { WorkoutNotices } from './modules/workouts/workouts.notices.js';
+import { FirebasePush, type PushSender } from './shared/push.js';
 import { WorkoutsService } from './modules/workouts/workouts.service.js';
 import { MeRepository } from './modules/me/me.repository.js';
 import { meRoutes } from './modules/me/me.routes.js';
@@ -47,10 +49,10 @@ export function exposesDevCode(env: Config['env']): boolean {
   return env !== 'production';
 }
 
-// `mailer` y `fileStore` se inyectan en las pruebas para ver qué se habría enviado o subido.
-export type AppDependencies = { logger: Logger; db: Db; config: Config; mailer?: Mailer; fileStore?: FileStore };
+// `mailer`, `fileStore` y `push` se inyectan en las pruebas para ver qué se habría enviado o subido.
+export type AppDependencies = { logger: Logger; db: Db; config: Config; mailer?: Mailer; fileStore?: FileStore; push?: PushSender };
 
-export function createApp({ logger, db, config, mailer: customMailer, fileStore: customFileStore }: AppDependencies): Express {
+export function createApp({ logger, db, config, mailer: customMailer, fileStore: customFileStore, push: customPush }: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -103,6 +105,8 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
     { password: new AttemptLimiter(PASSWORD_CHECK_RULES), support: new AttemptLimiter(SUPPORT_RULES) },
     mailer,
     logger,
+    Date.now,
+    pushTokens,
   );
   // Sin almacenamiento real todavía (02-MAS, abierto 1): las subidas responden 503.
   const fileStore = customFileStore ?? new UnavailableFileStore();
@@ -113,13 +117,21 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
   );
 
   // Caballos y la base de la sincronización (03-CABALLOS); Trabajos (04-TRABAJOS) suma su fuente a /sync/changes.
-  const workoutsService = new WorkoutsService(repository, new WorkoutsRepository(db));
+  // Los avisos al crear (4.2) y la llave de los enlaces (4.7), con la del JWT, como los archivos (FilesService).
+  const workoutsRepository = new WorkoutsRepository(db);
+  const workoutNotices = new WorkoutNotices(workoutsRepository, customPush ?? new FirebasePush(config.push, logger), logger);
+  const workoutsService = new WorkoutsService(repository, workoutsRepository, {
+    notices: workoutNotices,
+    shareSecret: config.jwt.secret,
+    publicBaseUrl: config.publicBaseUrl,
+  });
   const horses = {
     requireAuth,
     service: new HorsesService(repository, new HorsesRepository(db), config.publicBaseUrl, Date.now, [workoutsService]),
   };
   app.use('/workouts', workoutRoutes({ requireAuth, service: workoutsService }));
   app.use('/horses', horseRoutes(horses));
+  app.use('/share-links/workout', workoutShareRoutes(workoutsService));
   app.use('/share-links', shareLinkRoutes(horses));
   app.use('/sync', syncRoutes(horses));
 

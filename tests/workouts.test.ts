@@ -8,7 +8,9 @@ import {
   lapInserts,
   lapSpeedMph,
   mediaView,
+  noticeContent,
   normalizeLaps,
+  publicShareView,
   parseClock,
   sameFields,
   sameLaps,
@@ -16,6 +18,7 @@ import {
   type CommentRecord,
   type Cursor,
   type LapRow,
+  type ShareLinkRow,
   type WorkoutChangeRow,
   type WorkoutContext,
   type WorkoutRecord,
@@ -24,6 +27,7 @@ import {
 } from '../src/modules/workouts/workouts.model.js';
 import { WorkoutsService } from '../src/modules/workouts/workouts.service.js';
 import { mergeSorted } from '../src/shared/syncSources.js';
+import { fcmMessage } from '../src/shared/push.js';
 import type { AuthRepository } from '../src/modules/auth/auth.repository.js';
 
 // 04-TRABAJOS, sección 10: las reglas puras y el servicio. Las consultas reales (la ventana, el reparto, las bajas y la
@@ -220,6 +224,31 @@ class FakeStore implements WorkoutsStore {
   async comments(ids: string[]) {
     return [...this.commentsByKey.values()].filter((item) => ids.includes(item.id));
   }
+  // Los avisos y los enlaces: el aviso se anota; los enlaces, por su huella.
+  links = new Map<string, ShareLinkRow>();
+  disabled = new Set<string>();
+  async noticeSubject() {
+    return null;
+  }
+  async noticeRecipients() {
+    return [];
+  }
+  async saveNotices() {}
+  async fcmTokens() {
+    return [];
+  }
+  async findShareLink(tokenHash: string) {
+    return this.links.get(tokenHash) ?? null;
+  }
+  async createShareLink(row: Omit<ShareLinkRow, 'registerDate'>) {
+    if (!this.links.has(row.tokenHash)) this.links.set(row.tokenHash, { ...row, registerDate: '' });
+  }
+  async sharer(idUser: string) {
+    return { firstName: idUser, lastName: 'Cert', status: this.disabled.has(idUser) ? 0 : 1 };
+  }
+  async publicHorse() {
+    return { name: 'Cert horse' };
+  }
 }
 
 const users = { findUserById: async (id: string) => ({ id, status: 1, firstName: 'x', lastName: 'y' }) } as unknown as AuthRepository;
@@ -230,7 +259,10 @@ function build() {
   store.access.set('trainer2|h1', 'Trainer');
   store.access.set('guest|h1', 'Guest');
   store.access.set('blocked|h1', 'Blocked');
-  return { store, service: new WorkoutsService(users, store) };
+  const notices: [string, string, string][] = [];
+  const sink = { created: (idActor: string, idWorkout: string, kind: string) => void notices.push([idActor, idWorkout, kind]) };
+  const service = new WorkoutsService(users, store, { notices: sink, shareSecret: 'k'.repeat(32), publicBaseUrl: 'https://api.example.invalid/v2' });
+  return { store, service, notices };
 }
 const code = async (promise: Promise<unknown>) => {
   try {
@@ -319,5 +351,114 @@ describe('marks, comments and delete (4.3 to 4.5)', () => {
     expect(await code(service.deleteWorkout('trainer2', id))).toBe('FORBIDDEN');
     expect(await service.deleteWorkout('owner', id)).toEqual({ removed: true });
     expect(await service.deleteWorkout('owner', id)).toEqual({ removed: false });
+  });
+});
+
+describe('the notice on create (4.2, API 1 fcm.service)', () => {
+  it('scheduled on create, executed with laps, and once more only when a scheduled one receives its laps', async () => {
+    const { service, notices } = build();
+    const done = randomUUID();
+    await service.putWorkout('trainer', done, NEW);
+    await service.putWorkout('trainer', done, NEW);
+    await service.putWorkout('trainer', done, { baseVersion: 1, trainer: 'edit' });
+    const later = randomUUID();
+    await service.putWorkout('trainer', later, { baseVersion: 0, idHorse: 'h1', date: '2026-12-09T06:00:00', isCalendar: 1 });
+    await service.putWorkout('trainer', later, { baseVersion: 1, isCalendar: 0, laps: [13] });
+    await service.putWorkout('trainer', randomUUID(), { ...NEW, laps: undefined });
+    expect(notices).toEqual([
+      ['trainer', done, 'executed'],
+      ['trainer', later, 'scheduled'],
+      ['trainer', later, 'executed'],
+    ]);
+  });
+
+  it('keeps the API 1 words, and its image is the first public photo', () => {
+    const subject = {
+      idWorkout: 'w1', date: '2026-02-11T15:10:35', idHorse: 'h1', horseName: 'Cachimaguire', actorName: 'Ana Cert',
+      media: [
+        { filename: 'https://x.invalid/private.jpg', type: 'image/jpeg', audience: 'private' },
+        { filename: 'x.invalid/v.mp4', type: 'video/mp4' },
+        { filename: 'x.invalid/public.jpg', type: 'image/jpeg' },
+      ],
+    };
+    const executed = noticeContent('executed', subject, 'u1');
+    expect(executed.title).toBe('Workout Completed');
+    expect(executed.body).toBe('Ana Cert completed a workout for Cachimaguire on 2/11/2026');
+    expect(executed.payload).toMatchObject({ typeElement: 'new_workout', workoutId: 'w1', idHorse: 'h1', horseName: 'Cachimaguire', executedBy: 'u1', imageUrl: 'https://x.invalid/public.jpg' });
+    const scheduled = noticeContent('scheduled', { ...subject, horseName: null, media: null }, 'u1');
+    expect(scheduled.body).toBe('Ana Cert scheduled a workout for 2/11/2026');
+    expect(scheduled.payload).toMatchObject({ typeElement: 'schedule_workout', horseName: 'Unassigned' });
+    expect(scheduled.imageUrl).toBeNull();
+  });
+
+  it('builds the API 1 FCM message: sound, channel, thread and image', () => {
+    const message = fcmMessage(['t1'], { title: 'T', body: 'B', data: { typeElement: 'new_workout' }, threadId: 'workout-h1', imageUrl: 'https://x.invalid/a.jpg' });
+    expect(message).toMatchObject({
+      apns: { payload: { aps: { sound: 'first_call.caf', 'thread-id': 'workout-h1' } } },
+      android: { notification: { sound: 'first_call', channelId: 'equitime_chronometer_id', imageUrl: 'https://x.invalid/a.jpg' } },
+      data: { typeElement: 'new_workout' },
+    });
+  });
+});
+
+describe('share links (4.7)', () => {
+  const ALL = { photos: true, videos: false, audios: false, details: true };
+  it('Owner and the Trainer who made it share; the same combination gives the same link (N7)', async () => {
+    const { service, store } = build();
+    const id = randomUUID();
+    await service.putWorkout('trainer', id, NEW);
+    const first = await service.createShareLink('trainer', id, ALL);
+    expect(first.status).toBe(201);
+    const again = await service.createShareLink('trainer', id, ALL);
+    expect(again.status).toBe(200);
+    expect((again.body as { url: string }).url).toBe((first.body as { url: string }).url);
+    expect((first.body as { url: string }).url).toMatch(/^https:\/\/api\.example\.invalid\/v2\/w\/[A-Za-z0-9_-]{22}$/);
+    expect((await service.createShareLink('trainer', id, { ...ALL, videos: true })).status).toBe(201);
+    expect((await service.createShareLink('owner', id, ALL)).status).toBe(201);
+    expect(store.links.size).toBe(3);
+    expect(await code(service.createShareLink('trainer2', id, ALL))).toBe('FORBIDDEN');
+    expect(await code(service.createShareLink('guest', id, ALL))).toBe('FORBIDDEN');
+    expect(await code(service.createShareLink('blocked', id, ALL))).toBe('ACCESS_BLOCKED');
+    expect(await code(service.createShareLink('stranger', id, ALL))).toBe('WORKOUT_NOT_FOUND');
+  });
+
+  it('opens without a session; dies when the sharer can no longer share; a scheduled one is not shown', async () => {
+    const { service, store } = build();
+    const id = randomUUID();
+    await service.putWorkout('trainer', id, NEW);
+    const url = (await service.createShareLink('trainer', id, ALL)).body as { url: string };
+    const shareCode = url.url.split('/w/')[1]!;
+    const view = (await service.publicShare(shareCode)) as { laps: unknown[]; workout: Record<string, unknown>; sharedBy: { firstName: string } };
+    expect(view.laps).toHaveLength(3);
+    expect(view.workout.trainer).toBeDefined();
+    expect(view.sharedBy.firstName).toBe('trainer');
+    expect(await code(service.publicShare('A'.repeat(22)))).toBe('SHARE_LINK_NOT_FOUND');
+    store.disabled.add('trainer');
+    expect(await code(service.publicShare(shareCode))).toBe('SHARE_LINK_NOT_FOUND');
+    store.disabled.delete('trainer');
+    store.access.set('trainer|h1', 'Guest');
+    expect(await code(service.publicShare(shareCode))).toBe('SHARE_LINK_NOT_FOUND');
+    store.access.set('trainer|h1', 'Trainer');
+    store.workouts.get(id)!.record.isCalendar = 1;
+    expect(await code(service.publicShare(shareCode))).toBe('SHARE_LINK_NOT_FOUND');
+  });
+
+  it('shows the basics always, details only if asked, and only public files of the chosen kinds', () => {
+    const workout = record({
+      trainer: 'T', media: [
+        { filename: 'https://x.invalid/p.jpg', type: 'image/jpeg' },
+        { filename: 'https://x.invalid/s.jpg', type: 'image/jpeg', audience: 'private' },
+        { filename: 'https://x.invalid/t.jpg', type: 'image/jpeg', audience: 'team' },
+        { filename: 'https://x.invalid/v.mp4', type: 'video/mp4' },
+        { filename: 'https://x.invalid/a.m4a', type: 'audio/mp4' },
+      ],
+    });
+    const basic = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: false, audios: false, details: false }, null, { firstName: 'A', lastName: 'B' });
+    expect(basic.media.map((item) => item.url)).toEqual(['https://x.invalid/p.jpg']);
+    expect('trainer' in basic.workout).toBe(false);
+    expect('comments' in basic.workout).toBe(false);
+    const full = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: true, audios: true, details: true }, null, { firstName: 'A', lastName: 'B' });
+    expect(full.media).toHaveLength(3);
+    expect(full.workout.trainer).toBe('T');
   });
 });

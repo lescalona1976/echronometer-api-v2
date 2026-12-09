@@ -40,7 +40,11 @@ if ((await total("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCH
 const withTriggers = (await total("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? AND TRIGGER_NAME = 'trg_workout_tombstone'", [TEST_DB])) === 1;
 
 const mailer = { async sendVerificationCode() { return true; }, async sendWelcome() {}, async sendPasswordReset() { return true; }, async sendSupport() { return true; } };
-const app = createApp({ logger: pino({ level: 'silent' }), db, config, mailer });
+if (config.push.enabled) throw new Error('Refusing to certify with real push enabled');
+// El push, simulado: anota a qué tokens se habría mandado cada aviso. Nunca sale nada.
+const pushes = [];
+const push = { async send(tokens, notice) { pushes.push({ tokens: [...tokens], notice }); return { sent: tokens.length, failed: 0 }; } };
+const app = createApp({ logger: pino({ level: 'silent' }), db, config, mailer, push });
 const server = app.listen(0, '127.0.0.1');
 await new Promise((resolve) => server.once('listening', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -56,7 +60,7 @@ async function call(method, path, body, token) {
   const text = await response.text();
   let parsed;
   try { parsed = JSON.parse(text); } catch { parsed = text; }
-  return { status: response.status, body: parsed, ms: performance.now() - started };
+  return { status: response.status, body: parsed, ms: performance.now() - started, headers: response.headers };
 }
 function record(section, name, expected, got, extraOk = true) {
   const code = got.body?.error?.code;
@@ -141,6 +145,8 @@ const exclusions = () => ({
   workouttime: [['idWorkout', mine.workouts]],
   userhorseworkout: [['idUser', mine.users], ['idWorkout', mine.workouts]],
   workoutcomment: [['idUser', mine.users], ['idWorkout', mine.workouts]],
+  notification: [['idUser', mine.users]],
+  usertoken: [['idUser', mine.users]],
   shareworkout: [['idWorkout', mine.workouts]],
   sync_tombstone: [['idUser', mine.users], ['idHorse', mine.horses], ['entityId', mine.workouts]],
 });
@@ -163,6 +169,24 @@ try {
   await grant(T2.id, H, 'Trainer', 60);
   await grant(G.id, H, 'Guest', 5);
   await grant(B.id, H, 'Blocked', 60, 10);
+  // Cada uno registra su token de push, como la 2.5 al entrar (PUT /me/push-token, precedente de eAuction).
+  const label = new Map();
+  for (const [name, user] of Object.entries({ O, T, T2, G, B, X })) {
+    label.set(user.id, name);
+    user.push = `cert-${run}-push-${name}`;
+    record('0', `${name} registra su token de push`, '200', await call('PUT', '/me/push-token', { fcmToken: user.push }, user.token));
+  }
+  check('0', "los tokens quedan como 'fcm', los que lee el envío (la columna vale 'device' por omisión)", '6 fcm', `${await total("SELECT COUNT(*) FROM usertoken WHERE idUser IN (?) AND tokenType = 'fcm'", [mine.users])} fcm`);
+  const tokenOwner = new Map([O, T, T2, G, B, X].map((user) => [user.push, label.get(user.id)]));
+  // Los avisos de un trabajo: tipo y a quiénes, en la base y en el push simulado.
+  const noticesOf = async (idWorkout) => {
+    const [rows] = await db.query("SELECT idUser, JSON_UNQUOTE(payload->'$.typeElement') AS type FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ? ORDER BY id", [idWorkout]);
+    const byType = {};
+    for (const row of rows) (byType[row.type] ??= []).push(label.get(row.idUser) ?? '?');
+    return Object.entries(byType).map(([type, who]) => `${type}:${who.sort().join(',')}`).sort().join(' ') || 'ninguno';
+  };
+  const pushedTo = (idWorkout, type) => pushes.filter((item) => item.notice.data.workoutId === idWorkout && item.notice.data.typeElement === type)
+    .flatMap((item) => item.tokens.map((token) => tokenOwner.get(token) ?? '?')).sort().join(',') || 'nadie';
   const LAPS = [13, 25.6, 38.1];
   const NEW = async (days, extra = {}) => ({ baseVersion: 0, idHorse: H, date: await daysAgo(days), laps: LAPS, surface: 'Dirt', distance: '05 Furlongs', workoutType: 'Breezing', trackCondition: 'good', ...extra });
 
@@ -197,6 +221,18 @@ try {
 
   // § 3 Quién ve, por /sync/changes.
   await settle();
+
+  // 4.2 El aviso (API 1: fcm.service.js). A quien ve el trabajo, menos a quien lo hizo; el API 1 avisaba a todo el caballo.
+  check('4.2 aviso', 'ejecutado de hace 30 días (Trainer): Owner, el otro Trainer y el bloqueado, que lo ve; el Guest no', 'new_workout:B,O,T2', await noticesOf(W1));
+  check('4.2 aviso', 'el reintento del alta no avisa otra vez', 3, await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [W1]));
+  check('4.2 aviso', 'ejecutado de ayer (Owner): los Trainers y el Guest; el bloqueado no', 'new_workout:G,T,T2', await noticesOf(W2));
+  check('4.2 aviso', 'el push del de ayer va a los tokens de esos tres', 'G,T,T2', pushedTo(W2, 'new_workout'));
+  check('4.2 aviso', 'sin caballo: a nadie', 'ninguno', await noticesOf(W3));
+  const dateW2 = (await one("SELECT DATE_FORMAT(date, '%c/%e/%Y') AS d FROM workout WHERE id = ?", [W2])).d;
+  const rowW2 = await one("SELECT title, body, payload FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ? LIMIT 1", [W2]);
+  check('4.2 aviso', 'título y cuerpo del API 1', `Workout Completed|owner Cert completed a workout for Cert ${run} on ${dateW2}`, `${rowW2?.title}|${rowW2?.body}`);
+  const payloadW2 = JSON.parse(rowW2?.payload ?? '{}');
+  check('4.2 aviso', 'payload con lo que lee la 2.3.1 (main.dart:431-562)', `new_workout ${W2} ${H} Cert ${run}`, `${payloadW2.typeElement} ${payloadW2.workoutId} ${payloadW2.idHorse} ${payloadW2.horseName}`);
   const seen = {};
   for (const [label, user] of Object.entries({ O, T, T2, G, B, X })) seen[label] = await syncAll(user.token);
   const has = (label, id) => workoutIds(seen[label].changes).has(id);
@@ -230,6 +266,11 @@ try {
   const ex = record('4.2 agendado', 'al ejecutarlo recibe sus lapsos', '200', await call('PUT', `/workouts/${W4}`, { baseVersion: await cur(W4), isCalendar: 0, laps: [12.5] }, T.token));
   check('4.2 agendado', 'lapsos y bandera en la base', '1 0', `${await total('SELECT COUNT(*) FROM workouttime WHERE idWorkout = ?', [W4])} ${(await one('SELECT isCalendar FROM workout WHERE id = ?', [W4])).isCalendar}`);
   check('4.2 agendado', 'la respuesta trae la versión final (los lapsos la suben con la 003b)', await cur(W4), ex.body.workout?.version);
+  await settle();
+  check('4.2 aviso', 'agendar y ejecutar avisan una vez cada uno, a quien lo ve', 'new_workout:G,O,T2 schedule_workout:G,O,T2', await noticesOf(W4));
+  await call('PUT', `/workouts/${W4}`, { baseVersion: await cur(W4), trainer: 'después' }, T.token);
+  await settle();
+  check('4.2 aviso', 'editar después no avisa (el API 1 avisaba en cada PUT con lapsos)', 6, await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [W4]));
 
   // 4.2 Asignar caballo.
   record('4.2 asignar', 'el Trainer asigna el caballo a su trabajo sin caballo', '200', await call('PUT', `/workouts/${W3}`, { baseVersion: await cur(W3), idHorse: H }, T.token));
@@ -261,6 +302,36 @@ try {
   await settle();
   check('4.4 comentarios', 'al Owner le llega la baja del comentario', 'comment', (await syncAll(O.token, cursorBefore)).changes.find((change) => change.kind === 'removed' && change.idWorkout === W2)?.reason);
 
+  // 4.7 Compartir por enlace. W1: del Trainer, con una foto pública y un audio privado.
+  const SHARE = { photos: true, audios: true, details: true };
+  const s1 = record('4.7 compartir', 'el Trainer comparte el suyo', '201', await call('POST', `/workouts/${W1}/share-links`, SHARE, T.token));
+  const shareCode = String(s1.body.url ?? '').split('/w/')[1] ?? '';
+  check('4.7 compartir', 'la URL es pública, con un código de 22', 'true', /^https?:\/\/.+\/w\/[A-Za-z0-9_-]{22}$/.test(String(s1.body.url)));
+  const s2 = record('4.7 compartir', 'otra vez, igual', '200', await call('POST', `/workouts/${W1}/share-links`, SHARE, T.token));
+  check('4.7 compartir', 'el mismo enlace (N7) y una sola fila', `${s1.body.url} 1`, `${s2.body.url} ${await total('SELECT COUNT(*) FROM shareworkout WHERE idWorkout = ?', [W1])}`);
+  record('4.7 compartir', 'otra combinación', '201', await call('POST', `/workouts/${W1}/share-links`, { photos: true }, T.token));
+  record('4.7 compartir', 'el Owner comparte el del Trainer', '201', await call('POST', `/workouts/${W1}/share-links`, SHARE, O.token));
+  record('4.7 compartir', 'el otro Trainer', '403 FORBIDDEN', await call('POST', `/workouts/${W1}/share-links`, SHARE, T2.token));
+  record('4.7 compartir', 'el Guest, en uno que ve', '403 FORBIDDEN', await call('POST', `/workouts/${W2}/share-links`, SHARE, G.token));
+  record('4.7 compartir', 'el bloqueado', '403 ACCESS_BLOCKED', await call('POST', `/workouts/${W1}/share-links`, SHARE, B.token));
+  record('4.7 compartir', 'sin acceso', '404 WORKOUT_NOT_FOUND', await call('POST', `/workouts/${W1}/share-links`, SHARE, X.token));
+  record('4.7 compartir', 'un interruptor que no existe', '400 VALIDATION_FAILED', await call('POST', `/workouts/${W1}/share-links`, { comments: true }, T.token));
+  const row = await one('SELECT sharePhoto, shareVideo, shareAudio, shareBasicI, shareMoreI, surfaceUrl, LENGTH(tokenHash) AS h, idUserShared FROM shareworkout WHERE idWorkout = ? AND idUser = ? AND shareAudio = 1', [W1, T.id]);
+  check('4.7 compartir', 'la fila como la 2.3.1, con la huella y sin el código', '1 0 1 1 1 || 64 ||', `${row?.sharePhoto} ${row?.shareVideo} ${row?.shareAudio} ${row?.shareBasicI} ${row?.shareMoreI} |${row?.surfaceUrl}| ${row?.h} |${row?.idUserShared}|`);
+  check('4.7 compartir', 'el código no está en la base', 0, await total('SELECT COUNT(*) FROM shareworkout WHERE tokenHash = ? OR id = ?', [shareCode, shareCode]));
+  const pub = record('4.7 público', 'se abre sin sesión', '200', await call('GET', `/share-links/workout/${shareCode}`));
+  check('4.7 público', 'sin caché ni indexado', 'no-store noindex, nofollow', `${pub.headers?.get('cache-control')} ${pub.headers?.get('x-robots-tag')}`);
+  check('4.7 público', 'lapsos, caballo y quién lo comparte', `3 Cert ${run} trainer`, `${pub.body.laps?.length} ${pub.body.horse?.name} ${pub.body.sharedBy?.firstName}`);
+  check('4.7 público', 'solo el archivo público: el audio privado no sale', 'https://example.invalid/a.jpg', (pub.body.media ?? []).map((item) => item.url).join(','));
+  check('4.7 público', 'con «Más información»: entrenador; nunca comentarios ni correo', 'Editado por el Owner false false', `${pub.body.workout?.trainer} ${'comments' in (pub.body.workout ?? {})} ${'email' in (pub.body.sharedBy ?? {})}`);
+  record('4.7 público', 'un código que no existe', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${'A'.repeat(22)}`));
+  record('4.7 público', 'un código mal formado', '400 VALIDATION_FAILED', await call('GET', '/share-links/workout/abc'));
+  record('4.7 público', 'los enlaces de Caballos siguen pidiendo sesión', '401 UNAUTHORIZED', await call('GET', `/share-links/${'A'.repeat(22)}`));
+  await db.query("UPDATE userhorse SET accessType = 'Guest' WHERE idUser = ? AND idHorse = ?", [T.id, H]);
+  record('4.7 público', 'si quien lo generó ya no puede compartirlo, el enlace muere (precedente: Caballos)', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${shareCode}`));
+  await db.query("UPDATE userhorse SET accessType = 'Trainer' WHERE idUser = ? AND idHorse = ?", [T.id, H]);
+  record('4.7 público', 'y vuelve con su permiso', '200', await call('GET', `/share-links/workout/${shareCode}`));
+
   // 4.5 Borrar.
   record('4.5 borrar', 'el Guest borra', '403 FORBIDDEN', await call('DELETE', `/workouts/${W2}`, undefined, G.token));
   record('4.5 borrar', 'otro Trainer borra el que no es suyo', '403 FORBIDDEN', await call('DELETE', `/workouts/${W1}`, undefined, T2.token));
@@ -279,6 +350,8 @@ try {
   const afterDel = (await syncAll(O.token, cursorDel)).changes;
   check('4.5 borrar', 'al Owner le llega la baja del trabajo', 'workout', afterDel.find((change) => change.kind === 'removed' && change.idWorkout === W1)?.reason);
   check('4.5 borrar', 'y ninguna baja de caballo ni de acceso (la corrección de Caballos)', '0', afterDel.filter((change) => change.kind === 'removed' && (change.reason === 'access' || change.reason === 'horse')).length);
+  record('4.7 público', 'el trabajo borrado ya no se abre', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${shareCode}`));
+  check('4.7 público', 'y sus enlaces se fueron con él', 0, await total('SELECT COUNT(*) FROM shareworkout WHERE idWorkout = ?', [W1]));
   check('4.5 borrar', 'el caballo sigue en la bajada completa del Owner', 'true', (await syncAll(O.token)).changes.some((change) => change.kind === 'horse' && change.id === H));
 
   // La ventana crece: el Guest pasa a Owner y le llegan los trabajos viejos, aunque no cambiaron.

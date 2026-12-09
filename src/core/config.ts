@@ -38,6 +38,10 @@ const envSchema = z.object({
   SUPPORT_BCC: z.string().default(''),
   // Dónde irían las fotos dentro del bucket (02-MAS, 3.7, abierto 1). Sin almacenamiento real todavía.
   UPLOAD_PREFIX: z.string().regex(/^([a-z0-9-]+\/)*$/).default('app/'),
+  // Los avisos push (04-TRABAJOS, 4.2): como el correo, solo en producción. La cuenta de servicio de Firebase vive en el droplet;
+  // aquí solo va su ruta, nunca su contenido.
+  PUSH_ENABLED: z.enum(['true', 'false']).default('false'),
+  FIREBASE_SERVICE_ACCOUNT_PATH: z.string().default(''),
   // La raíz pública de los enlaces para compartir caballos: `${PUBLIC_BASE_URL}/h/<código>` (03-CABALLOS, 4.10).
   PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.echronometer.gelfensteinfarm.com/v2'),
 });
@@ -52,6 +56,7 @@ export type Config = {
   emailCodeSecret: string;
   accessLogEnabled: boolean;
   geo: { apiKey: string | null; testIp: string | null };
+  push: { enabled: boolean; serviceAccountPath: string };
   mail: {
     enabled: boolean;
     host: string;
@@ -88,6 +93,14 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     throw new Error('Refusing to send real mail outside production');
   }
 
+  // Lo mismo con los avisos push: la base de copia tiene los tokens de teléfonos reales.
+  if (env.PUSH_ENABLED === 'true' && env.NODE_ENV !== 'production') {
+    throw new Error('Refusing to send real push notifications outside production');
+  }
+  if (env.PUSH_ENABLED === 'true' && !env.FIREBASE_SERVICE_ACCOUNT_PATH) {
+    throw new Error('Push is enabled but FIREBASE_SERVICE_ACCOUNT_PATH is missing');
+  }
+
   if (env.MAIL_ENABLED === 'true' && (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASSWORD || !env.MAIL_FROM)) {
     throw new Error('Mail is enabled but SMTP_HOST, SMTP_USER, SMTP_PASSWORD or MAIL_FROM is missing');
   }
@@ -112,6 +125,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       apiKey: env.IPGEOLOCATION_KEY ?? null,
       testIp: env.NODE_ENV === 'production' ? null : (env.GEO_TEST_IP ?? null),
     },
+    push: { enabled: env.PUSH_ENABLED === 'true', serviceAccountPath: env.FIREBASE_SERVICE_ACCOUNT_PATH },
     mail: {
       enabled: env.MAIL_ENABLED === 'true',
       host: env.SMTP_HOST,

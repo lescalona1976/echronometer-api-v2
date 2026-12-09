@@ -11,6 +11,7 @@ export const testConfig: Config = {
   emailCodeSecret: 'test-email-code-secret-at-least-32-chars',
   accessLogEnabled: false,
   geo: { apiKey: null, testIp: null },
+  push: { enabled: false, serviceAccountPath: '' },
   mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: true },
   files: { uploadPrefix: 'app/' },
   publicBaseUrl: 'https://api.example.invalid/v2',

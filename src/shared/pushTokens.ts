@@ -18,13 +18,14 @@ export class PushTokens {
     );
     const previous = sessions[0]?.fcmToken as string | null | undefined;
 
+    // `tokenType` va explícito: la columna vale 'device' por omisión, y el API 1 y su envío solo leen los de 'fcm' (los 672 de hoy).
     const [updated] = await this.db.query<ResultSetHeader>(
-      "UPDATE usertoken SET lastAccessDate = NOW() WHERE idUser = ? AND token = ?",
+      "UPDATE usertoken SET lastAccessDate = NOW() WHERE idUser = ? AND token = ? AND tokenType = 'fcm'",
       [idUser, fcmToken],
     );
     if (updated.affectedRows === 0) {
       await this.db.query(
-        "INSERT INTO usertoken (idUser, token) VALUES (?, ?)",
+        "INSERT INTO usertoken (idUser, token, tokenType) VALUES (?, ?, 'fcm')",
         [idUser, fcmToken],
       );
     }

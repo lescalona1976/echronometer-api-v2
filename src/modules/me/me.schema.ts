@@ -39,3 +39,7 @@ export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 export type PreferencesInput = z.infer<typeof preferencesSchema>;
 export type SupportInput = z.infer<typeof supportSchema>;
+
+// El token de FCM del aparato, como eAuction 2.0.
+export const pushTokenSchema = z.object({ fcmToken: z.string().min(1).max(255) }).strict();
+export type PushTokenInput = z.infer<typeof pushTokenSchema>;
