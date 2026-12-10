@@ -53,6 +53,9 @@ const envSchema = z.object({
   PUBLIC_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.echronometer.gelfensteinfarm.com/v2'),
   // Dónde están los videos de la ayuda (06-AYUDA): los sirve el API 1, como en la 2.3.1.
   HELP_VIDEOS_BASE_URL: z.url({ protocol: /^https?$/ }).default('https://api.echronometer.gelfensteinfarm.com/assets/help/videos'),
+  // El clima del cronómetro (07-CLIMA): la llave de OpenWeatherMap, la misma de eAuction 2.0 (Luis, 9-Dic). Sin llave,
+  // `/weather` responde 503 y el resto del API funciona.
+  OPENWEATHER_API_KEY: z.string().default(''),
 });
 
 export type Config = {
@@ -82,6 +85,7 @@ export type Config = {
   spaces: { key: string; secret: string; bucket: string; endpoint: string; deleteEnabled: boolean; publicOrigin: string };
   publicBaseUrl: string;
   helpVideosBaseUrl: string;
+  weather: { apiKey: string };
 };
 
 // Falla al arrancar si algo falta o está mal: un API mal configurado no debe levantar.
@@ -162,5 +166,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ''),
     // Sin la barra final, para armar `${helpVideosBaseUrl}/<archivo>`.
     helpVideosBaseUrl: env.HELP_VIDEOS_BASE_URL.replace(/\/+$/, ''),
+    weather: { apiKey: env.OPENWEATHER_API_KEY },
   };
 }

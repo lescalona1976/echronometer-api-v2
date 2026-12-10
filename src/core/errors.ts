@@ -39,7 +39,9 @@ export type ErrorCode =
   | 'LAPS_LOCKED'
   | 'HORSE_LOCKED'
   // Tramo de archivos (360 de archivos, 9-Dic).
-  | 'FILE_NOT_FOUND';
+  | 'FILE_NOT_FOUND'
+  // El clima del cronómetro (07-CLIMA): sin llave o con OpenWeatherMap caído.
+  | 'WEATHER_UNAVAILABLE';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -92,6 +94,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   HORSE_LOCKED: 409,
   // El archivo no está en la lista del trabajo.
   FILE_NOT_FOUND: 404,
+  WEATHER_UNAVAILABLE: 503,
 };
 
 export class AppError extends Error {

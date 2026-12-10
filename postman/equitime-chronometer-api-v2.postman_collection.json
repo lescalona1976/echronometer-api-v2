@@ -1513,6 +1513,57 @@
       ]
     },
     {
+      "name": "45.1 El clima del cronómetro en la pista (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/weather?lat=38.05&lon=-84.61",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// 07-CLIMA: con la llave de OpenWeatherMap en el .env. Sin llave, el API responde 503 WEATHER_UNAVAILABLE.",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('las 8 claves de la 2.3.1', () => { const keys = Object.keys(pm.response.json()).join(','); if (keys !== 'temperature,humidity,windSpeed,windDirection,condition,visibility,pressure,recordedAt') throw new Error(keys); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "45.2 El clima fuera de rango (400)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/weather?lat=91&lon=0",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('código VALIDATION_FAILED', () => { if (pm.response.json().error.code !== 'VALIDATION_FAILED') throw new Error(JSON.stringify(pm.response.json()).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "46. Agendar un trabajo con el id del teléfono (201)",
       "request": {
         "method": "PUT",

@@ -21,6 +21,7 @@ export const MESSAGES = {
   EMAIL_NOT_FOUND: 'This email is not in our records. Please check that you typed it correctly.',
   MAIL_UNAVAILABLE: 'The email could not be sent. Please try again later.',
   STORAGE_UNAVAILABLE: 'File storage is not available right now. Please try again later.',
+  WEATHER_UNAVAILABLE: 'The weather is not available right now.',
   TOO_MANY_SUPPORT_MESSAGES: 'Too many support messages. Please try again later.',
   ACCOUNT_DISABLED: 'Your account has been deactivated. Please consult your system administrator.',
   UPDATE_REQUIRED: 'Please update EquiTime Chronometer from the App Store or Google Play to continue.',

@@ -45,6 +45,9 @@ import { RefreshTokens } from './shared/refreshTokens.js';
 import { Sessions } from './shared/sessions.js';
 import { Tokens } from './shared/tokens.js';
 import { VersionPolicy } from './shared/versionPolicy.js';
+import { OpenWeatherProvider, type WeatherProvider } from './shared/weather.js';
+import { weatherRoutes } from './modules/weather/weather.routes.js';
+import { WeatherService } from './modules/weather/weather.service.js';
 
 // El código de 6 cifras viaja en la respuesta (`devCode`) solo fuera de producción (Luis, 7-Dic-2026).
 export function exposesDevCode(env: Config['env']): boolean {
@@ -52,9 +55,25 @@ export function exposesDevCode(env: Config['env']): boolean {
 }
 
 // `mailer`, `fileStore` y `push` se inyectan en las pruebas para ver qué se habría enviado o subido.
-export type AppDependencies = { logger: Logger; db: Db; config: Config; mailer?: Mailer; fileStore?: FileStore; push?: PushSender };
+export type AppDependencies = {
+  logger: Logger;
+  db: Db;
+  config: Config;
+  mailer?: Mailer;
+  fileStore?: FileStore;
+  push?: PushSender;
+  weather?: WeatherProvider;
+};
 
-export function createApp({ logger, db, config, mailer: customMailer, fileStore: customFileStore, push: customPush }: AppDependencies): Express {
+export function createApp({
+  logger,
+  db,
+  config,
+  mailer: customMailer,
+  fileStore: customFileStore,
+  push: customPush,
+  weather,
+}: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -140,6 +159,8 @@ export function createApp({ logger, db, config, mailer: customMailer, fileStore:
   app.use('/share-links/workout', workoutShareRoutes(workoutsService));
   app.use('/share-links', shareLinkRoutes(horses));
   app.use('/sync', syncRoutes(horses));
+  // El clima del cronómetro (07-CLIMA), como eAuction 2.0: la llave solo aquí.
+  app.use('/weather', weatherRoutes(requireAuth, new WeatherService(weather ?? new OpenWeatherProvider(config.weather.apiKey, logger), repository)));
   // La portada, la privacidad, los términos y cómo borrar la cuenta (Luis, 8-Dic-2026), como eAuction.
   app.use(publicRoutes(config.publicBaseUrl));
 
