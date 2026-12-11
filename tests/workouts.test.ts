@@ -515,6 +515,12 @@ describe('the notice on create (4.2, API 1 fcm.service)', () => {
     expect(isFid('cAbCdEfGhIjKlMnOpQrStU')).toBe(true);
     expect(isFid('dXyZ:APA91bH-largo')).toBe(false);
     expect(fcmMessage(['cAbCdEfGhIjKlMnOpQrStU'], { title: 'T', body: 'B', data: {}, threadId: 'x', imageUrl: null }, 'fids')).toHaveProperty('fids');
+    // El canal: el nuevo de la 2.5 para el FID; el de siempre para el token de la 2.3.1 (360_PUSH_20261211, hallazgo 2).
+    const notice = { title: 'T', body: 'B', data: {}, threadId: 'x', imageUrl: null };
+    const channel = (message: Record<string, unknown>) =>
+      ((message.android as Record<string, unknown>).notification as Record<string, unknown>).channelId;
+    expect(channel(fcmMessage(['cAbCdEfGhIjKlMnOpQrStU'], notice, 'fids'))).toBe('equitime_avisos');
+    expect(channel(fcmMessage(['dXyZ:APA91bH-largo'], notice, 'tokens'))).toBe('equitime_chronometer_id');
   });
 });
 

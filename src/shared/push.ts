@@ -73,7 +73,12 @@ export class FirebasePush implements PushSender {
   }
 }
 
-// El mensaje del API 1, campo por campo: sonido `first_call`, canal `equitime_chronometer_id`, hilo y la imagen si la hay.
+// El canal Android de cada app. La 2.3.1 creó `equitime_chronometer_id` con el sonido del sistema, y un canal no cambia después
+// de creado: la 2.5 usa uno nuevo con `first_call` (360_PUSH_20261211, hallazgo 2; Luis, 11-Dic). El FID es solo de la 2.5.
+export const LEGACY_CHANNEL = 'equitime_chronometer_id';
+export const CHANNEL_V25 = 'equitime_avisos';
+
+// El mensaje del API 1, campo por campo: sonido `first_call`, el canal de la app que lo recibe, hilo y la imagen si la hay.
 export function fcmMessage(targets: string[], notice: PushNotice, key: 'tokens' | 'fids' = 'tokens'): Record<string, unknown> {
   const { title, body, threadId, imageUrl } = notice;
   return {
@@ -92,7 +97,7 @@ export function fcmMessage(targets: string[], notice: PushNotice, key: 'tokens' 
         title,
         body,
         sound: 'first_call',
-        channelId: 'equitime_chronometer_id',
+        channelId: key === 'fids' ? CHANNEL_V25 : LEGACY_CHANNEL,
         priority: 'high',
         defaultSound: false,
         defaultVibrateTimings: true,
