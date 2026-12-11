@@ -177,6 +177,19 @@ try {
     record('0', `${name} registra su token de push`, '200', await call('PUT', '/me/push-token', { fcmToken: user.push }, user.token));
   }
   check('0', "los tokens quedan como 'fcm', los que lee el envío (la columna vale 'device' por omisión)", '6 fcm', `${await total("SELECT COUNT(*) FROM usertoken WHERE idUser IN (?) AND tokenType = 'fcm'", [mine.users])} fcm`);
+  // De la 2.3.1 a la 2.5 en el mismo teléfono (360_PUSH_20261211, hallazgo 3): el token clásico es el FID, «:» y el resto. Al
+  // guardar el FID se borra ese token, y no el de otra instalación aunque solo cambien las mayúsculas.
+  const fid = `F${run}Cert000000000000000`.slice(0, 22);
+  const sameInstall = `${fid}:APA91b-cert`;
+  const otherInstall = `${fid.toLowerCase()}:APA91b-cert`;
+  await db.query("INSERT INTO usertoken (idUser, token, tokenType) VALUES (?, ?, 'fcm'), (?, ?, 'fcm')", [O.id, sameInstall, X.id, otherInstall]);
+  record('0', 'el Owner registra el FID de su teléfono', '200', await call('PUT', '/me/push-token', { fcmToken: fid }, O.token));
+  check('0', 'el token clásico de la 2.3.1 de esa instalación se borra', '0', String(await total('SELECT COUNT(*) FROM usertoken WHERE token = BINARY ?', [sameInstall])));
+  check('0', 'el de otra instalación (distinto solo en mayúsculas) sigue', '1', String(await total('SELECT COUNT(*) FROM usertoken WHERE token = BINARY ?', [otherInstall])));
+  check('0', 'el FID queda guardado', '1', String(await total('SELECT COUNT(*) FROM usertoken WHERE token = BINARY ? AND idUser = ?', [fid, O.id])));
+  await db.query('DELETE FROM usertoken WHERE token = BINARY ?', [otherInstall]);
+  // El Owner vuelve a su token de la certificación: lo que sigue cuenta los mismos destinatarios.
+  record('0', 'el Owner vuelve a su token de prueba', '200', await call('PUT', '/me/push-token', { fcmToken: O.push }, O.token));
   const tokenOwner = new Map([O, T, T2, G, B, X].map((user) => [user.push, label.get(user.id)]));
   // Los avisos de un trabajo: tipo y a quiénes, en la base y en el push simulado.
   const noticesOf = async (idWorkout) => {
