@@ -22,6 +22,9 @@ import { WorkoutNotices } from './modules/workouts/workouts.notices.js';
 import { FirebasePush, type PushSender } from './shared/push.js';
 import { WorkoutsService } from './modules/workouts/workouts.service.js';
 import { MeRepository } from './modules/me/me.repository.js';
+import { NotificationsRepository } from './modules/notifications/notifications.repository.js';
+import { notificationRoutes } from './modules/notifications/notifications.routes.js';
+import { NotificationsService } from './modules/notifications/notifications.service.js';
 import { meRoutes } from './modules/me/me.routes.js';
 import { publicRoutes } from './modules/public/public.routes.js';
 import { MeService } from './modules/me/me.service.js';
@@ -161,6 +164,8 @@ export function createApp({
   app.use('/sync', syncRoutes(horses));
   // El clima del cronómetro (07-CLIMA), como eAuction 2.0: la llave solo aquí.
   app.use('/weather', weatherRoutes(requireAuth, new WeatherService(weather ?? new OpenWeatherProvider(config.weather.apiKey, logger), repository)));
+  // La bandeja de avisos (08-AVISOS), el centro de eAuction 2.0.
+  app.use('/notifications', notificationRoutes(requireAuth, new NotificationsService(new NotificationsRepository(db), repository)));
   // La portada, la privacidad, los términos y cómo borrar la cuenta (Luis, 8-Dic-2026), como eAuction.
   app.use(publicRoutes(config.publicBaseUrl));
 

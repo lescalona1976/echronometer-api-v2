@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import type { PushSender } from '../../shared/push.js';
 import { noticeContent, type NoticeKind, type WorkoutsStore } from './workouts.model.js';
@@ -28,11 +29,13 @@ export class WorkoutNotices implements WorkoutNoticeSink {
     const [subject, recipients] = await Promise.all([this.store.noticeSubject(idActor, idWorkout), this.store.noticeRecipients(idActor, idWorkout)]);
     if (!subject || recipients.length === 0) return { recipients: 0, sent: 0, failed: 0 };
     const content = noticeContent(kind, subject, idActor);
+    // Un id por aviso, en las filas y en el push (08-AVISOS, § 4). El `payload` guardado no cambia: la 2.3.1 lo lee igual.
+    const idNotification = `notif_${randomUUID()}`;
     const [, tokens] = await Promise.all([
-      this.store.saveNotices(recipients, content.title, content.body, JSON.stringify(content.payload)),
+      this.store.saveNotices(recipients, idNotification, content.title, content.body, JSON.stringify(content.payload)),
       this.store.fcmTokens(recipients),
     ]);
-    const data = Object.fromEntries(Object.entries(content.payload).map(([key, value]) => [key, String(value)]));
+    const data = { ...Object.fromEntries(Object.entries(content.payload).map(([key, value]) => [key, String(value)])), idNotification };
     const { sent, failed } = await this.push.send(tokens, {
       title: content.title,
       body: content.body,

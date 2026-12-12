@@ -469,13 +469,14 @@ export class WorkoutsRepository implements WorkoutsStore {
     return rows.map((row) => String(row.idUser));
   }
 
-  // Una fila por destinatario, como saveNotificationToDatabase del API 1: la 2.3.1 las lee en su lista de notificaciones.
-  async saveNotices(idUsers: string[], title: string, body: string, payload: string): Promise<void> {
+  // Una fila por destinatario, como saveNotificationToDatabase del API 1: la 2.3.1 las lee en su lista de notificaciones. Todas
+  // con el mismo `idNotification`, que también va en el push: tocarlo marca leída la fila de quien lo toca (08-AVISOS, § 4).
+  async saveNotices(idUsers: string[], idNotification: string, title: string, body: string, payload: string): Promise<void> {
     if (idUsers.length === 0) return;
     await this.db.query(
       `INSERT INTO notification (idUser, idNotification, title, body, payload, token, registerDate, lastAccessDate, status)
-       SELECT u.id, CONCAT('notif_', UUID()), ?, ?, ?, '', NOW(), NOW(), 0 FROM user u WHERE u.id IN (?)`,
-      [title, body, payload, idUsers],
+       SELECT u.id, ?, ?, ?, ?, '', NOW(), NOW(), 0 FROM user u WHERE u.id IN (?)`,
+      [idNotification, title, body, payload, idUsers],
     );
   }
 

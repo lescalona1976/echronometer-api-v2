@@ -41,7 +41,9 @@ export type ErrorCode =
   // Tramo de archivos (360 de archivos, 9-Dic).
   | 'FILE_NOT_FOUND'
   // El clima del cronómetro (07-CLIMA): sin llave o con OpenWeatherMap caído.
-  | 'WEATHER_UNAVAILABLE';
+  | 'WEATHER_UNAVAILABLE'
+  // La bandeja de avisos (08-AVISOS): no existe o es de otro usuario.
+  | 'NOTIFICATION_NOT_FOUND';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -76,6 +78,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   STORAGE_UNAVAILABLE: 503,
   // El caballo no existe o no tengo acceso: no se distingue, para no revelar caballos ajenos.
   HORSE_NOT_FOUND: 404,
+  NOTIFICATION_NOT_FOUND: 404,
   ACCESS_BLOCKED: 403,
   // Mi `baseVersion` no es la del servidor: `details` trae su copia (`horse` y `access`).
   VERSION_CONFLICT: 409,

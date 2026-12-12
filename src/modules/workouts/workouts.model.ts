@@ -135,7 +135,8 @@ export interface WorkoutsStore {
   // 4.2, el aviso: los datos del trabajo y de quien lo hizo, quiénes lo ven (sin él) y sus tokens de FCM.
   noticeSubject(idActor: string, idWorkout: string): Promise<NoticeSubject | null>;
   noticeRecipients(idActor: string, idWorkout: string): Promise<string[]>;
-  saveNotices(idUsers: string[], title: string, body: string, payload: string): Promise<void>;
+  // Un solo `idNotification` para todas las filas del aviso: va también en el push (08-AVISOS, § 4).
+  saveNotices(idUsers: string[], idNotification: string, title: string, body: string, payload: string): Promise<void>;
   fcmTokens(idUsers: string[]): Promise<string[]>;
   // 4.7: el enlace por su huella; crearlo no duplica la misma huella.
   findShareLink(tokenHash: string): Promise<ShareLinkRow | null>;

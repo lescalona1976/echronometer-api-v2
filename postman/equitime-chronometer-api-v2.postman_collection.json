@@ -1963,6 +1963,167 @@
       ]
     },
     {
+      "name": "57.1 Tu bandeja de avisos, vacía (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/notifications",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// 08-AVISOS: la cuenta de Postman es nueva y nadie le ha avisado nada. El flujo con avisos lo certifica scripts/certify-notifications.mjs.",
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('vacía, página 1 de 50', () => { const b = pm.response.json(); if (`${b.total} ${b.unread} ${b.page} ${b.pageSize} ${b.data.length}` !== '0 0 1 50 0') throw new Error(JSON.stringify(b)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.2 Cuántos avisos sin leer (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/notifications/unread-count",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('cero', () => { if (pm.response.json().unread !== 0) throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.3 Marcar todos leídos (200)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/notifications/read-all",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('nada que marcar', () => { const b = pm.response.json(); if (b.updated !== 0 || b.unread !== 0) throw new Error(JSON.stringify(b)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.4 Leer un aviso que no es tuyo (404)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/notifications/notif_00000000-0000-0000-0000-000000000000/read",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Lo que no existe o es de otro usuario da lo mismo: no se revela si existe.",
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('NOTIFICATION_NOT_FOUND', () => { if (pm.response.json().error.code !== 'NOTIFICATION_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.5 Archivar en lote con uno ajeno: no archiva ninguno (404)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/notifications/archive",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"ids\": [\"notif_00000000-0000-0000-0000-000000000000\"]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('NOTIFICATION_NOT_FOUND', () => { if (pm.response.json().error.code !== 'NOTIFICATION_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.6 Buscar como la 2.3.1: se retiró (400)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/notifications?searchKey=trabajo",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// La búsqueda de la 2.3.1 se retiró (doc 01, 11-Dic).",
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('VALIDATION_FAILED', () => { if (pm.response.json().error.code !== 'VALIDATION_FAILED') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "58. Borrar el trabajo para todos (200)",
       "request": {
         "method": "DELETE",

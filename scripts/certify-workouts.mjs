@@ -246,6 +246,11 @@ try {
   check('4.2 aviso', 'título y cuerpo del API 1', `Workout Completed|owner Cert completed a workout for Cert ${run} on ${dateW2}`, `${rowW2?.title}|${rowW2?.body}`);
   const payloadW2 = JSON.parse(rowW2?.payload ?? '{}');
   check('4.2 aviso', 'payload con lo que lee la 2.3.1 (main.dart:431-562)', `new_workout ${W2} ${H} Cert ${run}`, `${payloadW2.typeElement} ${payloadW2.workoutId} ${payloadW2.idHorse} ${payloadW2.horseName}`);
+  // 08-AVISOS, § 4: un solo idNotification en todas las filas del aviso, y el mismo en el push; el payload guardado no lo lleva.
+  const idsW2 = (await db.query("SELECT DISTINCT idNotification FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [W2]))[0].map((row) => row.idNotification);
+  const pushW2 = pushes.find((item) => item.notice.data.workoutId === W2 && item.notice.data.typeElement === 'new_workout');
+  check('4.2 aviso', 'las 3 filas comparten un idNotification, y el push lleva el mismo', `1 true ${idsW2[0]}`, `${idsW2.length} ${/^notif_[0-9a-f-]{36}$/.test(idsW2[0] ?? '')} ${pushW2?.notice.data.idNotification}`);
+  check('4.2 aviso', 'el payload guardado no cambia (sin idNotification)', 'false', 'idNotification' in payloadW2);
   const seen = {};
   for (const [label, user] of Object.entries({ O, T, T2, G, B, X })) seen[label] = await syncAll(user.token);
   const has = (label, id) => workoutIds(seen[label].changes).has(id);
