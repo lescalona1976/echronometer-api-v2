@@ -10,6 +10,9 @@ export type PushNotice = {
   // Agrupa en iOS y reemplaza en Android: un hilo por caballo, como el API 1.
   threadId: string;
   imageUrl: string | null;
+  // El número rojo del ícono en iOS: los avisos sin leer de quien lo recibe (Luis, 12-Dic). Solo la 2.5 lo pone al día al leer; a la
+  // 2.3.1 le sigue llegando el 1 del API 1.
+  badge?: number;
 };
 
 export type PushResult = { sent: number; failed: number };
@@ -87,7 +90,7 @@ export function fcmMessage(targets: string[], notice: PushNotice, key: 'tokens' 
     data: { ...notice.data, timestamp: new Date().toISOString() },
     apns: {
       headers: { 'apns-priority': '10', 'apns-push-type': 'alert', 'apns-collapse-id': threadId },
-      payload: { aps: { alert: { title, body }, sound: 'first_call.caf', badge: 1, 'mutable-content': 1, 'thread-id': threadId } },
+      payload: { aps: { alert: { title, body }, sound: 'first_call.caf', badge: key === 'fids' ? (notice.badge ?? 1) : 1, 'mutable-content': 1, 'thread-id': threadId } },
       ...(imageUrl ? { fcmOptions: { imageUrl } } : {}),
     },
     android: {

@@ -290,6 +290,49 @@ try {
   await settle();
   check('4.2 aviso', 'editar después no avisa (el API 1 avisaba en cada PUT con lapsos)', 6, await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [W4]));
 
+  // 4.2c La regla del agendador (Luis, 12-Dic): cronometra uno agendado por otro, y el trabajo pasa a ser suyo.
+  const unreadOf = (idUser) => total('SELECT COUNT(*) FROM notification WHERE idUser = ? AND status = 0 AND archivedAt IS NULL', [idUser]);
+  const commentsOf = async (id) => (await db.query('SELECT idUser, comments, isVisibleComments AS v FROM workoutcomment WHERE idWorkout = ?', [id]))[0]
+    .map((row) => `${label.get(row.idUser)}:${row.comments}:${row.v}`).sort().join(' ') || 'ninguno';
+  const ownerOf = async (id) => { const row = await one('SELECT createdBy, comments, isVisibleComments AS v, isCalendar FROM workout WHERE id = ?', [id]); return `${label.get(row.createdBy)}|${row.comments}|${row.v}|${row.isCalendar}`; };
+  const schedule = async (user, extra = {}) => {
+    const id = wid();
+    record('4.2c agendador', `${label.get(user.id)} agenda`, '201', await call('PUT', `/workouts/${id}`, { baseVersion: 0, idHorse: H, date: await daysAgo(-1), isCalendar: 1, ...extra }, user.token));
+    return id;
+  };
+  const A1 = await schedule(O, { comments: 'suave', isVisibleComments: 1 });
+  record('4.2c agendador', 'el Trainer comenta antes el agendado del Owner', '200', await call('PUT', `/workouts/${A1}/comments/me`, { id: randomUUID(), comments: 'lo veo bien', isVisibleComments: 1 }, T.token));
+  const vA1 = await cur(A1);
+  record('4.2c agendador', 'el Trainer no lo edita', '403 FORBIDDEN', await call('PUT', `/workouts/${A1}`, { baseVersion: vA1, trainer: 'x' }, T.token));
+  record('4.2c agendador', 'el Trainer no lo da por hecho sin lapsos', '403 FORBIDDEN', await call('PUT', `/workouts/${A1}`, { baseVersion: vA1, isCalendar: 0 }, T.token));
+  record('4.2c agendador', 'el Guest no lo cronometra', '403 FORBIDDEN', await call('PUT', `/workouts/${A1}`, { baseVersion: vA1, isCalendar: 0, laps: [13] }, G.token));
+  const runA1 = { baseVersion: vA1, isCalendar: 0, date: await daysAgo(0), laps: [13, 25.6] };
+  const a1 = record('4.2c agendador', 'el Trainer cronometra el agendado del Owner (antes, 403)', '200', await call('PUT', `/workouts/${A1}`, runA1, T.token));
+  check('4.2c agendador', 'pasa a ser del Trainer, con el comentario que ya había escrito', `${label.get(T.id)}|lo veo bien|1|0`, await ownerOf(A1));
+  check('4.2c agendador', 'el comentario del Owner se conserva como suyo', `${label.get(O.id)}:suave:1`, await commentsOf(A1));
+  check('4.2c agendador', 'la respuesta ya lo dice', `${T.id} ${await cur(A1)}`, `${a1.body.workout?.createdBy} ${a1.body.workout?.version}`);
+  const nA1 = await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [A1]);
+  record('4.2c agendador', 'reintento con la respuesta perdida', '200', await call('PUT', `/workouts/${A1}`, runA1, T.token));
+  check('4.2c agendador', 'el reintento no escribe ni avisa', `${a1.body.workout?.version} 2 ${nA1}`, `${await cur(A1)} ${await total('SELECT COUNT(*) FROM workouttime WHERE idWorkout = ?', [A1])} ${await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [A1])}`);
+  const late = record('4.2c agendador', 'otro Trainer lo cronometró a la vez: 409 con la copia, no 403', '409 VERSION_CONFLICT', await call('PUT', `/workouts/${A1}`, { ...runA1, laps: [14] }, T2.token));
+  check('4.2c agendador', 'la copia trae los lapsos guardados', 2, late.body.error?.details?.laps?.length);
+  record('4.2c agendador', 'ahora el Trainer lo edita', '200', await call('PUT', `/workouts/${A1}`, { baseVersion: await cur(A1), trainer: 'mío' }, T.token));
+  await settle();
+  const ownerSync = (await syncAll(O.token)).changes;
+  check('4.2c agendador', 'al Owner le bajan el trabajo del Trainer y su propio comentario', `${T.id} suave`, `${ownerSync.find((c) => c.kind === 'workout' && c.id === A1)?.workout.createdBy} ${ownerSync.find((c) => c.kind === 'comment' && c.comment?.idWorkout === A1 && c.comment?.idUser === O.id)?.comment.comments}`);
+  check('4.2c agendador', 'la baja del comentario que pasó al trabajo llega a los demás', 'true', ownerSync.some((c) => c.kind === 'removed' && c.reason === 'comment' && c.idWorkout === A1));
+  const A2 = await schedule(T, { comments: 'solo mío', isVisibleComments: 0 });
+  record('4.2c agendador', 'el Owner cronometra el del Trainer, con su comentario', '200', await call('PUT', `/workouts/${A2}`, { baseVersion: await cur(A2), isCalendar: 0, laps: [12.5], comments: 'lo hice yo', isVisibleComments: 1 }, O.token));
+  check('4.2c agendador', 'es del Owner, y el privado del Trainer sigue siendo suyo y privado', `${label.get(O.id)}|lo hice yo|1|0 ${label.get(T.id)}:solo mío:0`, `${await ownerOf(A2)} ${await commentsOf(A2)}`);
+  const A3 = await schedule(T2);
+  record('4.2c agendador', 'un Trainer cronometra el de otro Trainer', '200', await call('PUT', `/workouts/${A3}`, { baseVersion: await cur(A3), isCalendar: 0, laps: [12.5] }, T.token));
+  await settle();
+  check('4.2c agendador', 'avisa a los demás, también a quien agendó', `new_workout:${['G', 'O', 'T2'].join(',')} schedule_workout:${['G', 'O', 'T'].join(',')}`, await noticesOf(A3));
+  // 08-AVISOS, § 4: el número del ícono es el de avisos sin leer de cada quien.
+  const pushA3 = pushes.filter((item) => item.notice.data.workoutId === A3 && item.notice.data.typeElement === 'new_workout');
+  const badgeOf = (user) => pushA3.find((item) => item.tokens.includes(user.push))?.notice.badge;
+  check('08 ícono', 'el número de cada teléfono son sus avisos sin leer', `${await unreadOf(O.id)} ${await unreadOf(T2.id)} ${await unreadOf(G.id)}`, `${badgeOf(O)} ${badgeOf(T2)} ${badgeOf(G)}`);
+
   // 4.2 Asignar caballo.
   record('4.2 asignar', 'el Trainer asigna el caballo a su trabajo sin caballo', '200', await call('PUT', `/workouts/${W3}`, { baseVersion: await cur(W3), idHorse: H }, T.token));
   check('4.2 asignar', 'reparto a los 5 usuarios del caballo', 5, await total('SELECT COUNT(DISTINCT idUser) FROM userhorseworkout WHERE idWorkout = ? AND idHorse = ?', [W3, H]));

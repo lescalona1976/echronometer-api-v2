@@ -90,7 +90,10 @@ export type WorkoutFields = Partial<Record<WorkoutField, unknown>>;
 // Lo que el repositorio escribe al crear o editar: los campos, los lapsos en el formato de la 2.3.1 y `workoutTime`.
 export type LapInsert = { id: string; lap: string; time: string; total: string };
 // `fromHorse`: el caballo de antes, cuando el trabajo cambia de un caballo a otro (4.2b).
-export type WorkoutWrite = { fields: WorkoutFields; idHorse?: string; fromHorse?: string; laps?: LapInsert[]; workoutTime?: string };
+// `takeover`: un agendado de otro que ejecuta `idUser`: el trabajo pasa a ser suyo (04, 4.2c).
+export type WorkoutWrite = {
+  fields: WorkoutFields; idHorse?: string; fromHorse?: string; laps?: LapInsert[]; workoutTime?: string; takeover?: boolean;
+};
 
 // 4.2b: quien deja de ver un trabajo al pasarlo a otro caballo, con su cuenta activa.
 export type LosingViewer = { idUser: string; firstName: string; lastName: string };
@@ -137,7 +140,8 @@ export interface WorkoutsStore {
   noticeRecipients(idActor: string, idWorkout: string): Promise<string[]>;
   // Un solo `idNotification` para todas las filas del aviso: va también en el push (08-AVISOS, § 4).
   saveNotices(idUsers: string[], idNotification: string, title: string, body: string, payload: string): Promise<void>;
-  fcmTokens(idUsers: string[]): Promise<string[]>;
+  // Cada teléfono con los avisos sin leer de su usuario: el número rojo del ícono (08-AVISOS, § 4).
+  pushTargets(idUsers: string[]): Promise<PushTarget[]>;
   // 4.7: el enlace por su huella; crearlo no duplica la misma huella.
   findShareLink(tokenHash: string): Promise<ShareLinkRow | null>;
   createShareLink(row: Omit<ShareLinkRow, 'registerDate'>): Promise<void>;
@@ -147,6 +151,7 @@ export interface WorkoutsStore {
 
 // 4.2, el aviso al crear o al ejecutar un agendado (API 1: fcm.service.js, droplet).
 export type NoticeKind = 'scheduled' | 'executed';
+export type PushTarget = { token: string; unread: number };
 export type NoticeSubject = { idWorkout: string; date: string; idHorse: string; horseName: string | null; media: unknown; actorName: string };
 
 // El título, el cuerpo y el `payload` del API 1, palabra por palabra: la 2.3.1 lee `typeElement`, `workoutId`, `idHorse` y
@@ -240,6 +245,12 @@ export function canEditWorkout(context: WorkoutContext, idUser: string): boolean
   if (context.horseless) return context.workout.createdBy === idUser;
   if (context.accessType === 'Owner') return true;
   return context.accessType === 'Trainer' && context.workout.createdBy === idUser;
+}
+
+// 4.2c, la regla del agendador (Luis, 12-Dic): un agendado lo puede cronometrar cualquiera que cronometre el caballo, aunque lo
+// haya agendado otro. Es ejecutar: llegan los lapsos y deja de ser agendado. Sin caballo, solo su creador.
+export function executesScheduled(context: WorkoutContext, idUser: string, input: { laps?: number[]; isCalendar?: unknown }): boolean {
+  return !context.horseless && canCreateIn(context.accessType) && context.workout.createdBy !== idUser && input.laps !== undefined && input.isCalendar === 0;
 }
 
 export function blockedIn(context: WorkoutContext): boolean {

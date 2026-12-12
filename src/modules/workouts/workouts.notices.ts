@@ -31,18 +31,15 @@ export class WorkoutNotices implements WorkoutNoticeSink {
     const content = noticeContent(kind, subject, idActor);
     // Un id por aviso, en las filas y en el push (08-AVISOS, § 4). El `payload` guardado no cambia: la 2.3.1 lo lee igual.
     const idNotification = `notif_${randomUUID()}`;
-    const [, tokens] = await Promise.all([
-      this.store.saveNotices(recipients, idNotification, content.title, content.body, JSON.stringify(content.payload)),
-      this.store.fcmTokens(recipients),
-    ]);
+    // Primero las filas: el número del ícono cuenta también este aviso.
+    await this.store.saveNotices(recipients, idNotification, content.title, content.body, JSON.stringify(content.payload));
+    const groups = new Map<number, string[]>();
+    for (const { token, unread } of await this.store.pushTargets(recipients)) groups.set(unread, [...(groups.get(unread) ?? []), token]);
     const data = { ...Object.fromEntries(Object.entries(content.payload).map(([key, value]) => [key, String(value)])), idNotification };
-    const { sent, failed } = await this.push.send(tokens, {
-      title: content.title,
-      body: content.body,
-      data,
-      threadId: `workout-${subject.idHorse || 'unassigned'}`,
-      imageUrl: content.imageUrl,
-    });
-    return { recipients: recipients.length, sent, failed };
+    const notice = { title: content.title, body: content.body, data, threadId: `workout-${subject.idHorse || 'unassigned'}`, imageUrl: content.imageUrl };
+    // Un envío por número: FCM manda el mismo mensaje a toda la lista.
+    const sends = await Promise.all([...groups].map(([badge, tokens]) => this.push.send(tokens, { ...notice, badge })));
+    const sum = (key: 'sent' | 'failed') => sends.reduce((total, result) => total + result[key], 0);
+    return { recipients: recipients.length, sent: sum('sent'), failed: sum('failed') };
   }
 }

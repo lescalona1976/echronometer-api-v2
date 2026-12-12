@@ -9,9 +9,11 @@ import {
   type LosingViewer,
   type Marks,
   type NoticeSubject,
+  type PushTarget,
   type ShareLinkRow,
   type WorkoutChangeRow,
   type WorkoutContext,
+  type WorkoutFields,
   type WorkoutRecord,
   type WorkoutsStore,
   type WorkoutWrite,
@@ -197,7 +199,13 @@ export class WorkoutsRepository implements WorkoutsStore {
     return this.inTransaction(async (connection) => {
       const sets = ['updatedBy = ?', 'version = version + 1'];
       const values: unknown[] = [idUser];
-      for (const [field, value] of Object.entries(write.fields)) {
+      const fields = write.takeover ? await this.takeOver(connection, idUser, idWorkout, baseVersion, write.fields) : write.fields;
+      if (fields === null) return false;
+      if (write.takeover) {
+        sets.push('createdBy = ?');
+        values.push(idUser);
+      }
+      for (const [field, value] of Object.entries(fields)) {
         if (value === undefined) continue;
         sets.push(`${field} = ?`);
         values.push(columnValue(field, value));
@@ -242,6 +250,45 @@ export class WorkoutsRepository implements WorkoutsStore {
       }
       return true;
     });
+  }
+
+  // 4.2c: el agendado pasa a ser de quien lo cronometró. El comentario de quien agendó se queda como suyo, en `workoutcomment`, con
+  // su visibilidad. El mío, si ya había comentado, pasa al trabajo (salvo que mande otro, que lo reemplaza: uno por persona).
+  // Devuelve los campos con el comentario que queda, o null si alguien escribió antes.
+  private async takeOver(
+    connection: PoolConnection,
+    idUser: string,
+    idWorkout: string,
+    baseVersion: number,
+    fields: WorkoutFields,
+  ): Promise<WorkoutFields | null> {
+    const [rows] = await connection.query<RowDataPacket[]>(
+      'SELECT createdBy, comments, isVisibleComments FROM workout WHERE id = ? AND version = ? FOR UPDATE',
+      [idWorkout, baseVersion],
+    );
+    const before = rows[0];
+    if (!before) return null;
+    const [own] = await connection.query<RowDataPacket[]>(
+      'SELECT id, comments, isVisibleComments FROM workoutcomment WHERE idWorkout = ? AND idUser = ? FOR UPDATE',
+      [idWorkout, idUser],
+    );
+    if (String(before.comments ?? '').trim() !== '') {
+      // De la tabla `user`: un creador cuya cuenta ya no existe no puede tener comentario (llave foránea).
+      await connection.query(
+        `INSERT INTO workoutcomment (id, idWorkout, idUser, comments, isVisibleComments)
+         SELECT UUID(), ?, u.id, ?, ? FROM user u WHERE u.id = ?
+         ON DUPLICATE KEY UPDATE comments = VALUES(comments), isVisibleComments = VALUES(isVisibleComments)`,
+        [idWorkout, before.comments, Number(before.isVisibleComments ?? 0), before.createdBy],
+      );
+    }
+    const mine = own[0];
+    if (mine) await this.removeComment(connection, idWorkout, String(mine.id));
+    const sent = String(fields.comments ?? '').trim() !== '';
+    return {
+      ...fields,
+      comments: sent ? fields.comments : (mine?.comments ?? ''),
+      isVisibleComments: sent ? (fields.isVisibleComments ?? 0) : Number(mine?.isVisibleComments ?? 0),
+    };
   }
 
   // 4.2b: quién deja de verlo, con la cuenta activa, para la hoja de confirmar.
@@ -343,18 +390,23 @@ export class WorkoutsRepository implements WorkoutsStore {
       );
       const found = rows[0];
       if (!found) return false;
-      await connection.query(
-        `INSERT INTO sync_tombstone (entity, entityId, idUser, idHorse, payload)
-         SELECT 'workoutcomment', ?, viewers.idUser, NULLIF(w.idHorse, ''), JSON_OBJECT('idWorkout', w.id)
-           FROM workout w
-           JOIN (SELECT uh.idUser FROM userhorse uh JOIN workout x ON x.idHorse = uh.idHorse WHERE x.id = ?
-                 UNION SELECT createdBy FROM workout WHERE id = ?) viewers
-          WHERE w.id = ?`,
-        [found.id, idWorkout, idWorkout, idWorkout],
-      );
-      await connection.query('DELETE FROM workoutcomment WHERE id = ?', [found.id]);
+      await this.removeComment(connection, idWorkout, String(found.id));
       return true;
     });
+  }
+
+  // Quita un comentario con su baja para quienes ven el trabajo.
+  private async removeComment(connection: PoolConnection, idWorkout: string, id: string): Promise<void> {
+    await connection.query(
+      `INSERT INTO sync_tombstone (entity, entityId, idUser, idHorse, payload)
+       SELECT 'workoutcomment', ?, viewers.idUser, NULLIF(w.idHorse, ''), JSON_OBJECT('idWorkout', w.id)
+         FROM workout w
+         JOIN (SELECT uh.idUser FROM userhorse uh JOIN workout x ON x.idHorse = uh.idHorse WHERE x.id = ?
+               UNION SELECT createdBy FROM workout WHERE id = ?) viewers
+        WHERE w.id = ?`,
+      [id, idWorkout, idWorkout, idWorkout],
+    );
+    await connection.query('DELETE FROM workoutcomment WHERE id = ?', [id]);
   }
 
   // 4.5: la baja con la copia del trabajo y sus lapsos, una por cada usuario que lo veía; después el trabajo. Los lapsos y los
@@ -480,13 +532,22 @@ export class WorkoutsRepository implements WorkoutsStore {
     );
   }
 
-  async fcmTokens(idUsers: string[]): Promise<string[]> {
+  // Una fila por teléfono, con los avisos sin leer de su usuario (los mismos que cuenta la bandeja). Un token en dos cuentas no
+  // recibe el aviso dos veces.
+  async pushTargets(idUsers: string[]): Promise<PushTarget[]> {
     if (idUsers.length === 0) return [];
     const [rows] = await this.db.query<RowDataPacket[]>(
-      "SELECT DISTINCT token FROM usertoken WHERE idUser IN (?) AND tokenType = 'fcm'",
-      [idUsers],
+      `SELECT t.token, COALESCE(n.unread, 0) AS unread
+         FROM usertoken t
+         LEFT JOIN (SELECT idUser, COUNT(*) AS unread FROM notification
+                     WHERE idUser IN (?) AND status = 0 AND archivedAt IS NULL GROUP BY idUser) n ON n.idUser = t.idUser
+        WHERE t.idUser IN (?) AND t.tokenType = 'fcm'`,
+      [idUsers, idUsers],
     );
-    return rows.map((row) => String(row.token));
+    // Aquí y no en la consulta: la columna no distingue mayúsculas, y los tokens sí.
+    const byToken = new Map<string, number>();
+    for (const row of rows) byToken.set(String(row.token), Math.max(byToken.get(String(row.token)) ?? 0, Number(row.unread)));
+    return [...byToken].map(([token, unread]) => ({ token, unread }));
   }
 
   // 4.7: el enlace por su huella. `shareBasicI` va siempre en 1 y `idUserShared` vacío, como los deja la 2.3.1.

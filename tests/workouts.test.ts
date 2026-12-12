@@ -194,6 +194,8 @@ class FakeStore implements WorkoutsStore {
     if (!found || found.record.version !== baseVersion) return false;
     this.writes.push(write);
     Object.assign(found.record, write.fields, { updatedBy: idUser, version: baseVersion + 1 });
+    // El comentario de quien agendó lo mueve la consulta real: lo certifica `certify-workouts.mjs`.
+    if (write.takeover) found.record.createdBy = idUser;
     if (write.idHorse !== undefined) found.record.idHorse = write.idHorse;
     if (write.laps) found.laps = write.laps;
     return true;
@@ -255,7 +257,7 @@ class FakeStore implements WorkoutsStore {
     return [];
   }
   async saveNotices() {}
-  async fcmTokens() {
+  async pushTargets() {
     return [];
   }
   async findShareLink(tokenHash: string) {
@@ -349,6 +351,40 @@ describe('PUT /workouts/:id (4.2)', () => {
     await service.putWorkout('trainer', scheduled, { baseVersion: 0, idHorse: 'h1', date: '2026-12-09T06:00:00', isCalendar: 1 });
     const executed = await service.putWorkout('trainer', scheduled, { baseVersion: 1, isCalendar: 0, laps: [13] });
     expect((executed.body as { laps: unknown[] }).laps).toHaveLength(1);
+  });
+
+  it('4.2c: whoever trains the horse times a scheduled one of somebody else, and it becomes theirs', async () => {
+    const { service, store, notices } = build();
+    const schedule = async (by: string) => {
+      const id = randomUUID();
+      await service.putWorkout(by, id, { baseVersion: 0, idHorse: 'h1', date: '2026-12-09T06:00:00', isCalendar: 1 });
+      return id;
+    };
+    const run = { baseVersion: 1, isCalendar: 0 as const, laps: [13, 25.6], comments: 'mine', isVisibleComments: 1 as const };
+    for (const [by, who] of [['owner', 'trainer'], ['trainer2', 'trainer'], ['trainer', 'owner']] as const) {
+      const id = await schedule(by);
+      expect((await service.putWorkout(who, id, run)).status).toBe(200);
+      expect(store.workouts.get(id)!.record.createdBy).toBe(who);
+      expect(store.writes.at(-1)!.takeover).toBe(true);
+      expect(notices.at(-1)).toEqual([who, id, 'executed']);
+      // Se perdió la respuesta y el teléfono reintenta: 200, sin escribir ni avisar otra vez.
+      const before = [store.writes.length, notices.length];
+      expect((await service.putWorkout(who, id, run)).status).toBe(200);
+      expect([store.writes.length, notices.length]).toEqual(before);
+    }
+    // Solo ejecutar: ni editarlo, ni borrarlo, ni quitarle la marca sin lapsos. El Guest y el bloqueado, nada.
+    const id = await schedule('owner');
+    expect(await code(service.putWorkout('trainer', id, { baseVersion: 1, trainer: 'x' }))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('trainer', id, { baseVersion: 1, isCalendar: 0 }))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('trainer', id, { baseVersion: 1, laps: [13] }))).toBe('FORBIDDEN');
+    expect(await code(service.deleteWorkout('trainer', id))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('guest', id, run))).toBe('FORBIDDEN');
+    expect(await code(service.putWorkout('blocked', id, run))).toBe('ACCESS_BLOCKED');
+    // La versión cambió mientras tanto: 409. Dos lo cronometran: el segundo recibe 409 con la copia, no FORBIDDEN.
+    expect(await code(service.putWorkout('trainer', id, { ...run, baseVersion: 7 }))).toBe('VERSION_CONFLICT');
+    await service.putWorkout('trainer', id, run);
+    expect(await code(service.putWorkout('trainer2', id, { ...run, laps: [14] }))).toBe('VERSION_CONFLICT');
+    expect(store.workouts.get(id)!.record.createdBy).toBe('trainer');
   });
 
   it('a horse is assigned to a horseless workout by its Owner or Trainer, and is never removed', async () => {
@@ -517,6 +553,10 @@ describe('the notice on create (4.2, API 1 fcm.service)', () => {
     expect(fcmMessage(['cAbCdEfGhIjKlMnOpQrStU'], { title: 'T', body: 'B', data: {}, threadId: 'x', imageUrl: null }, 'fids')).toHaveProperty('fids');
     // El canal: el nuevo de la 2.5 para el FID; el de siempre para el token de la 2.3.1 (360_PUSH_20261211, hallazgo 2).
     const notice = { title: 'T', body: 'B', data: {}, threadId: 'x', imageUrl: null };
+    // El número del ícono: los sin leer, solo para la 2.5; la 2.3.1 sigue con el 1 del API 1.
+    const badge = (message: Record<string, unknown>) => (message.apns as { payload: { aps: { badge: number } } }).payload.aps.badge;
+    expect(badge(fcmMessage(['cAbCdEfGhIjKlMnOpQrStU'], { ...notice, badge: 3 }, 'fids'))).toBe(3);
+    expect(badge(fcmMessage(['dXyZ:APA91bH-largo'], { ...notice, badge: 3 }, 'tokens'))).toBe(1);
     const channel = (message: Record<string, unknown>) =>
       ((message.android as Record<string, unknown>).notification as Record<string, unknown>).channelId;
     expect(channel(fcmMessage(['cAbCdEfGhIjKlMnOpQrStU'], notice, 'fids'))).toBe('equitime_avisos');

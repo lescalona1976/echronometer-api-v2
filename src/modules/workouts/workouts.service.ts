@@ -12,6 +12,7 @@ import {
   canCreateIn,
   canEditWorkout,
   commentView,
+  executesScheduled,
   isHorseless,
   lapInserts,
   publicShareView,
@@ -81,22 +82,28 @@ export class WorkoutsService implements ChangeSource {
         continue;
       }
 
-      this.requireEditor(context, idUser);
       const workout = context.workout;
-      if ((fields.comments !== undefined || fields.isVisibleComments !== undefined) && workout.createdBy !== idUser) {
+      // 4.2c: ejecutar un agendado de otro. Si ya lo ejecutó alguien, 409 con la copia, también para quien no lo edita: el teléfono
+      // guarda sus lapsos en un trabajo nuevo y no pierde nada.
+      const executes = context.visible && executesScheduled(context, idUser, input);
+      if (executes && context.laps.length > 0) throw this.conflict(context, idUser);
+      const takeover = executes && workout.isCalendar === 1;
+      if (!takeover) this.requireEditor(context, idUser);
+      if (!takeover && (fields.comments !== undefined || fields.isVisibleComments !== undefined) && workout.createdBy !== idUser) {
         throw new AppError('VALIDATION_FAILED', MESSAGES.CREATOR_COMMENT_ONLY, [{ path: 'comments', message: MESSAGES.CREATOR_COMMENT_ONLY }]);
       }
       const currentHorse = context.horseless ? '' : workout.idHorse;
       const targetHorse = idHorse === undefined ? currentHorse : isHorseless(idHorse) ? '' : (idHorse ?? '');
       const lapsSame = laps === undefined || (context.laps.length > 0 && sameLaps(context.laps, laps));
 
-      // Reintento del alta: lo creé yo y lo que mando ya está guardado.
-      if (baseVersion === 0 && workout.createdBy === idUser && sameFields(workout, fields) && lapsSame && targetHorse === currentHorse) {
+      // Reintento del alta, o de ejecutar un agendado: lo hice yo y lo que mando ya está guardado. Sin lo segundo, una respuesta
+      // perdida daba un 409 y el teléfono creaba otro trabajo con los mismos lapsos (12-Dic).
+      if ((baseVersion === 0 || laps !== undefined) && workout.createdBy === idUser && sameFields(workout, fields) && lapsSame && targetHorse === currentHorse) {
         return { status: 200, body: workoutView(context, idUser) };
       }
       if (baseVersion !== workout.version) throw this.conflict(context, idUser);
 
-      const write: WorkoutWrite = { fields };
+      const write: WorkoutWrite = takeover ? { fields, takeover } : { fields };
       if (targetHorse !== currentHorse) {
         // Dejarlo sin caballo no se permite (doc 01, 9-Dic): solo asignar o pasar a otro.
         if (targetHorse === '') throw new AppError('HORSE_LOCKED', MESSAGES.HORSE_LOCKED);

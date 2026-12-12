@@ -243,7 +243,7 @@ describe('the workout notice carries its idNotification (08-AVISOS, § 4)', () =
       noticeSubject: async () => subject,
       noticeRecipients: async () => ['u2', 'u3'],
       saveNotices: async (...args: unknown[]) => void saved.push(args),
-      fcmTokens: async () => ['fid_aaaaaaaaaaaaaaaaaa'],
+      pushTargets: async () => [{ token: 'fid_aaaaaaaaaaaaaaaaaa', unread: 2 }],
     } as unknown as WorkoutsStore;
     const push: PushSender = { send: async (_tokens, notice) => (sent.push(notice), { sent: 1, failed: 0 }) };
     await new WorkoutNotices(store, push, logger).deliver('u1', 'w1', 'executed');
