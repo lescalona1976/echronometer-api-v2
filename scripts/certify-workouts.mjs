@@ -225,6 +225,15 @@ try {
   record('4.2 crear', 'sin fecha', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, { baseVersion: 0, idHorse: H }, T.token));
   record('4.2 crear', 'un tipo que no es de la 2.3.1', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, await NEW(1, { workoutType: 'Sprint' }), T.token));
   record('4.2 crear', 'lapsos que no crecen', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, await NEW(1, { laps: [13, 12] }), T.token));
+  // Salir en la raya (12-Dic, 360_DATOS_231): sin caballo, como los 29 que la 2.3.1 nunca subió.
+  const WR = wid();
+  const bodyWR = await NEW(1, { idHorse: null, distance: '02 Furlongs Plus' });
+  const cR = record('4.2 crear', 'sale de la raya («02 Furlongs Plus»)', '201', await call('PUT', `/workouts/${WR}`, bodyWR, T.token));
+  check('4.2 crear', 'la raya: la distancia queda en la base y vuelve igual', '02 Furlongs Plus|02 Furlongs Plus', `${(await one('SELECT distance FROM workout WHERE id = ?', [WR])).distance}|${cR.body.workout?.distance}`);
+  check('4.2 crear', 'la raya: los 3 lapsos con su velocidad', 3, await total('SELECT COUNT(*) FROM workouttime WHERE idWorkout = ? AND speed > 0', [WR]));
+  record('4.2 crear', 'la raya: el reintento', '200', await call('PUT', `/workouts/${WR}`, bodyWR, T.token));
+  record('4.2 crear', 'una distancia que no existe', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, await NEW(1, { distance: '03 Furlongs Plus' }), T.token));
+  record('4.5 borrar', 'la raya: su creador lo borra', '200', await call('DELETE', `/workouts/${WR}`, undefined, T.token));
   const W2 = wid();
   record('4.2 crear', 'el Owner crea uno de ayer', '201', await call('PUT', `/workouts/${W2}`, await NEW(1), O.token));
   const W3 = wid();

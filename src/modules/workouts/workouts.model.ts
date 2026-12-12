@@ -5,10 +5,11 @@ import { isBlocked, type MediaUpdate } from '../horses/horses.model.js';
 // Los valores del API actual (workout.controller.js, líneas 53-66). Los tipos son los de la 2.3.1 (Luis, 8-Dic).
 export const SURFACES = ['Artificial', 'Dirt', 'Turf'] as const;
 export const WORKOUT_TYPES = ['Gallop', 'Handily', 'Breezing', 'Work'] as const;
+// «02 Furlongs Plus» es salir en la raya (12-Dic, 360_DATOS_231). El API 1 no la aceptaba y esos trabajos nunca subían; eAuction 2.0 sí.
 export const DISTANCES = [
   '01 Furlongs', '02 Furlongs', '03 Furlongs', '04 Furlongs', '05 Furlongs',
   '06 Furlongs', '07 Furlongs', '08 Furlongs', '09 Furlongs', '10 Furlongs',
-  'Gate A', 'Gate B',
+  'Gate A', 'Gate B', '02 Furlongs Plus',
 ] as const;
 export const TRACK_CONDITIONS = ['fast', 'good', 'yielding', 'soft', 'heavy', 'frozen'] as const;
 export const AUDIENCES = ['public', 'team', 'private'] as const;

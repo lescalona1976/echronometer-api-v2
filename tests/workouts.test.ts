@@ -323,6 +323,21 @@ describe('PUT /workouts/:id (4.2)', () => {
     expect((old.body as { workout: { utcOffset: number | null } }).workout.utcOffset).toBeNull();
   });
 
+  // Las nueve salidas del cronómetro (`TrackStart`, en la app). «02 Furlongs Plus», salir en la raya, faltaba: 29 trabajos de la
+  // 2.3.1 nunca subieron (360_DATOS_231).
+  it('takes every start of the chronometer, also the wire; an unknown distance is rejected', async () => {
+    for (const distance of ['02 Furlongs Plus', 'Gate A', 'Gate B', '01 Furlongs', '02 Furlongs', '03 Furlongs', '04 Furlongs', '05 Furlongs', '06 Furlongs']) {
+      expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), distance }).success, distance).toBe(true);
+    }
+    expect(putWorkoutSchema.safeParse({ ...NEW, idHorse: randomUUID(), distance: '03 Furlongs Plus' }).success).toBe(false);
+    const { service } = build();
+    const id = randomUUID();
+    const wire = { ...NEW, distance: '02 Furlongs Plus' as const };
+    const created = await service.putWorkout('trainer', id, wire);
+    expect((created.body as { workout: { distance: string } }).workout.distance).toBe('02 Furlongs Plus');
+    expect((await service.putWorkout('trainer', id, wire)).status).toBe(200);
+  });
+
   it('only Owner and Trainer create in a horse; an unknown or foreign horse waits as PARENT_NOT_FOUND', async () => {
     const { service } = build();
     expect(await code(service.putWorkout('guest', randomUUID(), NEW))).toBe('FORBIDDEN');

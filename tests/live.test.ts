@@ -216,6 +216,10 @@ describe('live schemas', () => {
       ...base, surface: '', customColor: '', laps: [], weatherData: null, comments: '', isVisibleComments: 0, horses: [{ idHorse: LUNA, idScheduled: null }],
     });
   });
+  it('broadcasts from the wire too', () => {
+    expect(putLiveSchema.safeParse({ ...base, distance: '02 Furlongs Plus' }).success).toBe(true);
+    expect(putLiveSchema.safeParse({ ...base, distance: '03 Furlongs Plus' }).success).toBe(false);
+  });
   it('rejects no horses, repeated horses, laps that do not grow and unknown keys', () => {
     for (const bad of [{ horses: [] }, { horses: [{ idHorse: LUNA }, { idHorse: LUNA }] }, { laps: [12.4, 12.4] }, { idUser: 'x' }, { seq: 0 }, { phase: 'finished' }]) {
       expect(putLiveSchema.safeParse({ ...base, ...bad }).success).toBe(false);

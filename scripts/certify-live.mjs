@@ -162,7 +162,7 @@ try {
   check('1 abrir', 'no crea ningún trabajo', workoutsBefore, await total('SELECT COUNT(*) FROM workout WHERE idHorse IN (?)', [mine.horses]));
 
   // 2. Transmitir y mirar.
-  const running = shot([H1, H2], { phase: 'running', elapsedMs: 24600, laps: [12.4, 24.5], comments: 'Privado', weatherData: { temperature: 22, condition: 'clouds' } });
+  const running = shot([H1, H2], { phase: 'running', distance: '02 Furlongs Plus', elapsedMs: 24600, laps: [12.4, 24.5], comments: 'Privado', weatherData: { temperature: 22, condition: 'clouds' } });
   record('2 mirar', 'el trainer manda dos lapsos', '200', await call('PUT', `/live/${L}`, running, T.token));
   await wait(2000);
   const seen = record('2 mirar', 'el Guest mira', '200', await call('GET', `/live/${L}`, undefined, G.token)).body;
