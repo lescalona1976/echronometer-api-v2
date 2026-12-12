@@ -48,6 +48,10 @@ export const MESSAGES = {
   WORKOUT_DATE_REQUIRED: 'The date is required to create a workout.',
   CREATOR_COMMENT_ONLY: 'Only the creator writes the workout comment here.',
   CREATOR_USES_WORKOUT_COMMENT: 'The creator writes the comment with the workout.',
+  // La transmisión en vivo (09-EN_VIVO).
+  LIVE_NOT_FOUND: 'Live session not found.',
+  LIVE_ENDED: 'This live session has ended.',
+  LIVE_NO_AUDIENCE: 'Nobody else has access to these horses.',
   // El mismo texto que el manejador de rutas desconocidas (errorHandler.ts).
   NOT_FOUND: 'Resource not found',
 } as const;

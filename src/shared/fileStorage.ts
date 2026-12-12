@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand, PutObjectAclCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, HeadObjectCommand, PutObjectAclCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Logger } from 'pino';
 import type { Config } from '../core/config.js';
@@ -16,6 +16,8 @@ export type FileStore = {
   presignPut(key: string, contentType: string, size: number, expiresInSeconds: number): Promise<string>;
   head(key: string): Promise<StoredObject | null>;
   makePublic(key: string): Promise<void>;
+  // Copia dentro del bucket, ya pública: las fotos de una transmisión pasan al trabajo sin subirlas otra vez (09-EN_VIVO).
+  copyPublic(from: string, to: string): Promise<void>;
   deleteKeys(keys: string[]): Promise<void>;
 };
 
@@ -86,6 +88,18 @@ export class SpacesFileStore implements FileStore {
       await client.send(new PutObjectAclCommand({ Bucket: this.config.bucket, Key: key, ACL: 'public-read' }));
     } catch (error) {
       this.logger.error({ err: error }, 'File publish failed');
+      throw unavailable();
+    }
+  }
+
+  async copyPublic(from: string, to: string): Promise<void> {
+    const client = this.require();
+    const { bucket } = this.config;
+    try {
+      // El tipo del archivo se conserva con sus metadatos. Las claves son hex, guiones y barras: no hay que escaparlas.
+      await client.send(new CopyObjectCommand({ Bucket: bucket, Key: to, CopySource: `${bucket}/${from}`, ACL: 'public-read' }));
+    } catch (error) {
+      this.logger.error({ err: error }, 'File copy failed');
       throw unavailable();
     }
   }

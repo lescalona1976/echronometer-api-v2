@@ -5,10 +5,12 @@ import type { TokenClaims } from '../../shared/tokens.js';
 import {
   fileAudienceSchema,
   fileCompleteSchema,
+  fileFromLiveSchema,
   fileRefQuerySchema,
   fileUploadSchema,
   type FileAudienceInput,
   type FileCompleteInput,
+  type FileFromLiveInput,
   type FileUploadInput,
 } from './files.schema.js';
 import type { FilesService } from './files.service.js';
@@ -48,6 +50,10 @@ export function workoutFileRoutes(requireAuth: RequestHandler, service: FilesSer
   router.put('/:id/files/audience', requireAuth, validate(idParams, 'params'), validate(fileAudienceSchema), async (_req, res) => {
     const { ref, audience } = res.locals.body as FileAudienceInput;
     res.json(await service.setAudience(me(res.locals), targetId(res.locals), ref, audience));
+  });
+  // 09-EN_VIVO: lo que ya subió en vivo.
+  router.post('/:id/files/from-live', requireAuth, validate(idParams, 'params'), validate(fileFromLiveSchema), async (_req, res) => {
+    res.json(await service.attachFromLive(me(res.locals), targetId(res.locals), res.locals.body as FileFromLiveInput));
   });
   router.delete('/:id/files', requireAuth, validate(idParams, 'params'), validate(fileRefQuerySchema, 'query'), async (_req, res) => {
     const { ref } = res.locals.query as { ref: string };

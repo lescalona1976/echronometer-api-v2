@@ -13,6 +13,7 @@ import type { AccessLog, AccessRecord } from '../src/shared/accessLog.js';
 import { AttemptLimiter, PASSWORD_CHECK_RULES, SUPPORT_RULES } from '../src/shared/attemptLimiter.js';
 import type { FileStore, StoredObject } from '../src/shared/fileStorage.js';
 import type { HorsesStore } from '../src/modules/horses/horses.model.js';
+import type { LiveStore } from '../src/modules/live/live.model.js';
 import type { WorkoutsStore } from '../src/modules/workouts/workouts.model.js';
 import type { Mailer } from '../src/shared/mail.js';
 import type { RefreshTokens } from '../src/shared/refreshTokens.js';
@@ -70,6 +71,7 @@ export class FakeFileStore implements FileStore {
   uploadsEnabled = true;
   objects = new Map<string, StoredObject & { public: boolean }>();
   deleted: string[] = [];
+  copied: [string, string][] = [];
 
   publicUrl(key: string) {
     return `https://bucket.example.invalid/${key}`;
@@ -86,6 +88,11 @@ export class FakeFileStore implements FileStore {
 
   async makePublic(key: string) {
     this.objects.get(key)!.public = true;
+  }
+
+  async copyPublic(from: string, to: string) {
+    this.objects.set(to, { ...this.objects.get(from)!, public: true });
+    this.copied.push([from, to]);
   }
 
   async deleteKeys(keys: string[]) {
@@ -133,6 +140,7 @@ export function buildMe() {
     repository as unknown as MeRepository,
     {} as unknown as HorsesStore,
     {} as unknown as WorkoutsStore,
+    {} as unknown as LiveStore,
     TEST_SECRET,
     'app/',
     now,

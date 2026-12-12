@@ -29,6 +29,11 @@ export const FILE_PURPOSES = {
       'audio/wav': { extension: 'wav', maxBytes: 50 * MB },
     },
   },
+  // Las fotos y las notas de voz de una transmisión en vivo (09-EN_VIVO). El video no: llega con el trabajo.
+  live: {
+    folder: 'live',
+    kinds: { ...photos(25 * MB), 'audio/mp4': { extension: 'm4a', maxBytes: 50 * MB } },
+  },
 } as const satisfies Record<string, { folder: string; kinds: Record<string, FileKind> }>;
 
 export type FilePurpose = keyof typeof FILE_PURPOSES;

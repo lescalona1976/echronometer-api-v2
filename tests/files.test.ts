@@ -5,6 +5,7 @@ import type { AuthRepository } from '../src/modules/auth/auth.repository.js';
 import { FilesService, mediaItems } from '../src/modules/files/files.service.js';
 import { readTicket } from '../src/modules/files/files.tickets.js';
 import type { AccessRecord, HorseRecord, HorsesStore, MediaUpdate } from '../src/modules/horses/horses.model.js';
+import type { LiveStore } from '../src/modules/live/live.model.js';
 import type { MeRepository } from '../src/modules/me/me.repository.js';
 import type { WorkoutContext, WorkoutRecord, WorkoutsStore } from '../src/modules/workouts/workouts.model.js';
 import { Clock, FakeRepository, TEST_SECRET, makeUser } from './authFakes.js';
@@ -80,6 +81,7 @@ function build() {
     {} as unknown as MeRepository,
     targets.horses,
     targets.workouts,
+    {} as unknown as LiveStore,
     TEST_SECRET,
     'app/',
     () => clock.now,

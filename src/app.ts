@@ -16,6 +16,10 @@ import { healthRoutes } from './modules/health/health.routes.js';
 import { HorsesRepository } from './modules/horses/horses.repository.js';
 import { horseRoutes, shareLinkRoutes, syncRoutes } from './modules/horses/horses.routes.js';
 import { HorsesService } from './modules/horses/horses.service.js';
+import { LiveNotices } from './modules/live/live.notices.js';
+import { LiveRepository } from './modules/live/live.repository.js';
+import { liveRoutes } from './modules/live/live.routes.js';
+import { LiveService } from './modules/live/live.service.js';
 import { WorkoutsRepository } from './modules/workouts/workouts.repository.js';
 import { workoutRoutes, workoutShareRoutes } from './modules/workouts/workouts.routes.js';
 import { WorkoutNotices } from './modules/workouts/workouts.notices.js';
@@ -141,7 +145,8 @@ export function createApp({
   // Caballos y la base de la sincronización (03-CABALLOS); Trabajos (04-TRABAJOS) suma su fuente a /sync/changes.
   // Los avisos al crear (4.2) y la llave de los enlaces (4.7), con la del JWT, como los archivos (FilesService).
   const workoutsRepository = new WorkoutsRepository(db);
-  const workoutNotices = new WorkoutNotices(workoutsRepository, customPush ?? new FirebasePush(config.push, logger), logger);
+  const push = customPush ?? new FirebasePush(config.push, logger);
+  const workoutNotices = new WorkoutNotices(workoutsRepository, push, logger);
   const workoutsService = new WorkoutsService(repository, workoutsRepository, {
     notices: workoutNotices,
     shareSecret: config.jwt.secret,
@@ -152,13 +157,16 @@ export function createApp({
     requireAuth,
     service: new HorsesService(repository, horsesRepository, config.publicBaseUrl, Date.now, [workoutsService]),
   };
-  // Las subidas y sus destinos: la foto del perfil, la del caballo y los archivos del trabajo.
-  const files = new FilesService(fileStore, repository, meRepository, horsesRepository, workoutsRepository, config.jwt.secret, config.files.uploadPrefix);
+  // La transmisión en vivo (09-EN_VIVO).
+  const liveRepository = new LiveRepository(db);
+  // Las subidas y sus destinos: la foto del perfil, la del caballo, los archivos del trabajo y los de la transmisión.
+  const files = new FilesService(fileStore, repository, meRepository, horsesRepository, workoutsRepository, liveRepository, config.jwt.secret, config.files.uploadPrefix);
   app.use('/files', fileRoutes(requireAuth, files));
   app.use('/workouts', workoutFileRoutes(requireAuth, files));
   app.use('/horses', horseFileRoutes(requireAuth, files));
   app.use('/workouts', workoutRoutes({ requireAuth, service: workoutsService }));
   app.use('/horses', horseRoutes(horses));
+  app.use('/live', liveRoutes(requireAuth, new LiveService(repository, liveRepository, fileStore, new LiveNotices(workoutsRepository, push, logger))));
   app.use('/share-links/workout', workoutShareRoutes(workoutsService));
   app.use('/share-links', shareLinkRoutes(horses));
   app.use('/sync', syncRoutes(horses));

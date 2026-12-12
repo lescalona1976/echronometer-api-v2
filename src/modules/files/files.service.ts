@@ -1,14 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '../../core/errors.js';
 import { requireActiveUser } from '../../shared/activeUser.js';
 import type { FileStore } from '../../shared/fileStorage.js';
 import { MESSAGES } from '../../shared/messages.js';
 import type { AuthRepository } from '../auth/auth.repository.js';
 import { canEdit, horseWithAccess, isBlocked, type HorsesStore } from '../horses/horses.model.js';
+import { MAX_LIVE_FILES, type LiveStore } from '../live/live.model.js';
 import type { MeRepository } from '../me/me.repository.js';
 import { blockedIn, canEditWorkout, workoutView, type WorkoutContext, type WorkoutsStore } from '../workouts/workouts.model.js';
 import { FILE_PURPOSES, MAX_WORKOUT_FILES, fileKind } from './files.purposes.js';
-import type { FileAudience, FileCompleteInput, FileUploadInput } from './files.schema.js';
+import type { FileAudience, FileCompleteInput, FileFromLiveInput, FileUploadInput } from './files.schema.js';
 import { readTicket, signTicket, userFolder, type FileTicket } from './files.tickets.js';
 
 // El enlace de subida dura 15 minutos; el ticket da margen para confirmar (eAuction).
@@ -53,8 +54,9 @@ export function mediaItems(value: unknown): MediaItem[] {
 // ¿Este elemento es el archivo `ref`? Por su clave o por su URL, que es como lo nombran la 2.5 y la 2.3.1.
 const isRef = (item: MediaItem, ref: string) => item.key === ref || item.filename === ref;
 
-// Subidas directas, de `FilesService` de eAuction 2.0: el API firma, la app sube y el API verifica, publica y anota. Los tres
-// destinos: la foto del perfil, la del caballo y los archivos del trabajo (360 de archivos, 9-Dic).
+// Subidas directas, de `FilesService` de eAuction 2.0: el API firma, la app sube y el API verifica, publica y anota. Los
+// destinos: la foto del perfil, la del caballo, los archivos del trabajo (360 de archivos, 9-Dic) y los de la transmisión en vivo
+// (09-EN_VIVO).
 export class FilesService {
   constructor(
     private readonly store: FileStore,
@@ -62,6 +64,7 @@ export class FilesService {
     private readonly me: MeRepository,
     private readonly horses: HorsesStore,
     private readonly workouts: WorkoutsStore,
+    private readonly lives: Pick<LiveStore, 'find' | 'files' | 'addFile' | 'findFile'>,
     private readonly secret: string,
     private readonly uploadPrefix: string,
     private readonly now: () => number = Date.now,
@@ -72,11 +75,15 @@ export class FilesService {
     const kind = fileKind(input.purpose, input.contentType);
     if (!kind) throw invalid('Unsupported file type', 'contentType');
     if (input.size > kind.maxBytes) throw invalid(`The file cannot exceed ${kind.maxBytes} bytes`, 'size');
-    const target = input.idHorse ?? input.idWorkout;
+    const target = input.idHorse ?? input.idWorkout ?? input.idLive;
     if (input.purpose === 'horse') await this.requireHorseEditor(idUser, target!);
     if (input.purpose === 'workout') {
       const context = await this.requireWorkoutEditor(idUser, target!);
       if (mediaItems(context.workout.media).length >= MAX_WORKOUT_FILES) throw invalid('Too many files');
+    }
+    if (input.purpose === 'live') {
+      await this.requireLive(idUser, target!, false);
+      if ((await this.lives.files(target!)).length >= MAX_LIVE_FILES) throw invalid('Too many files');
     }
     if (!this.store.uploadsEnabled) throw new AppError('STORAGE_UNAVAILABLE', MESSAGES.STORAGE_UNAVAILABLE);
 
@@ -108,6 +115,8 @@ export class FilesService {
     // El permiso se vuelve a mirar: el acceso pudo cambiar mientras subía.
     if (ticket.purpose === 'horse') await this.requireHorseEditor(idUser, ticket.target ?? '');
     if (ticket.purpose === 'workout') await this.requireWorkoutEditor(idUser, ticket.target ?? '');
+    // La que terminó de subir después de guardar todavía sirve: el trabajo la copia de aquí.
+    if (ticket.purpose === 'live') await this.requireLive(idUser, ticket.target ?? '', true);
 
     const stored = await this.store.head(ticket.key);
     if (!stored) throw invalid('The file was not uploaded', 'ticket');
@@ -118,7 +127,13 @@ export class FilesService {
     await this.store.makePublic(ticket.key);
 
     if (ticket.purpose === 'horse') return this.completeHorse(idUser, ticket);
-    if (ticket.purpose === 'workout') return this.completeWorkout(idUser, ticket, input);
+    if (ticket.purpose === 'live') {
+      if (!(await this.lives.addFile(ticket.target ?? '', { key: ticket.key, type: ticket.contentType }))) throw invalid('Too many files');
+      return { key: ticket.key, filename: this.store.publicUrl(ticket.key), type: ticket.contentType };
+    }
+    if (ticket.purpose === 'workout') {
+      return this.attachToWorkout(idUser, ticket.target ?? '', { key: ticket.key, type: ticket.contentType, uploadedAt: new Date(this.now()).toISOString() }, input);
+    }
     const profileMedia: ProfileMediaItem[] = [
       {
         type: ticket.contentType,
@@ -204,16 +219,40 @@ export class FilesService {
     return this.horseView(idUser, idHorse);
   }
 
+  // 09-EN_VIVO: una foto o una nota que ya subió en vivo pasa al trabajo, sin subirla otra vez desde el teléfono. Es una copia por
+  // trabajo: si varios compartieran el archivo, borrarlo en uno lo borraría en los demás. La clave sale del trabajo y del original,
+  // así que repetirla no copia ni anota dos veces.
+  async attachFromLive(idUser: string, idWorkout: string, input: FileFromLiveInput) {
+    await requireActiveUser(this.users, idUser);
+    await this.requireWorkoutEditor(idUser, idWorkout);
+    await this.requireLive(idUser, input.idLive, true);
+    const file = await this.lives.findFile(input.idLive, input.key);
+    if (!file) throw new AppError('FILE_NOT_FOUND', MESSAGES.FILE_NOT_FOUND);
+    const name = createHash('sha256').update(`${idWorkout}|${file.key}`).digest('hex').slice(0, 32);
+    const extension = file.key.slice(file.key.lastIndexOf('.') + 1);
+    const key = `${this.uploadPrefix}${userFolder(this.secret, idUser)}/${FILE_PURPOSES.workout.folder}/${name}.${extension}`;
+    // El original pudo borrarse de Spaces: entonces el teléfono lo sube como siempre.
+    if (!(await this.store.head(key))) {
+      if (!(await this.store.head(file.key))) throw new AppError('FILE_NOT_FOUND', MESSAGES.FILE_NOT_FOUND);
+      await this.store.copyPublic(file.key, key);
+    }
+    return this.attachToWorkout(idUser, idWorkout, { key, type: file.type, uploadedAt: file.uploadedAt }, input);
+  }
+
   // Se suma a la lista: `filename` con la URL completa, que es lo que lee la 2.3.1, y `key` (04-TRABAJOS, 4.6).
-  private async completeWorkout(idUser: string, ticket: FileTicket, input: FileCompleteInput) {
-    const idWorkout = ticket.target ?? '';
-    const audio = ticket.contentType.startsWith('audio/');
+  private async attachToWorkout(
+    idUser: string,
+    idWorkout: string,
+    file: { key: string; type: string; uploadedAt: string },
+    input: Pick<FileCompleteInput, 'audience' | 'moment'>,
+  ) {
+    const audio = file.type.startsWith('audio/');
     const moment = audio ? (input.moment ?? 'after') : null;
     const item: MediaItem = {
-      type: ticket.contentType,
-      filename: this.store.publicUrl(ticket.key),
-      key: ticket.key,
-      uploadedAt: new Date(this.now()).toISOString(),
+      type: file.type,
+      filename: this.store.publicUrl(file.key),
+      key: file.key,
+      uploadedAt: file.uploadedAt,
       uploadedBy: idUser,
       // El sentido de la 2.3.1: una nota de voz durante el trabajo es `team`; después, `additional`. Fotos y videos, `public`.
       visibility: audio ? (moment === 'during' ? 'team' : 'additional') : 'public',
@@ -223,7 +262,7 @@ export class FilesService {
     };
     await this.workouts.updateMedia(idUser, idWorkout, (current) => {
       const list = mediaItems(current);
-      if (list.some((candidate) => candidate.key === ticket.key)) return null;
+      if (list.some((candidate) => candidate.key === file.key)) return null;
       if (list.length >= MAX_WORKOUT_FILES) throw invalid('Too many files');
       return [...list, item];
     });
@@ -259,6 +298,13 @@ export class FilesService {
     const context = await this.requireWorkoutViewer(idUser, idWorkout);
     if (!canEditWorkout(context, idUser)) throw new AppError('FORBIDDEN', MESSAGES.FORBIDDEN);
     return context;
+  }
+
+  // Los archivos de una transmisión los manda solo quien transmite. `late`: también si ya terminó, menos si se descartó.
+  private async requireLive(idUser: string, idLive: string, late: boolean): Promise<void> {
+    const live = await this.lives.find(idLive);
+    if (!live || live.createdBy !== idUser) throw new AppError('LIVE_NOT_FOUND', MESSAGES.LIVE_NOT_FOUND);
+    if (late ? live.endReason === 'discarded' : live.endReason !== null) throw new AppError('LIVE_ENDED', MESSAGES.LIVE_ENDED);
   }
 
   // Cambia o quita un archivo quien lo subió o el Owner (sin caballo, el creador).

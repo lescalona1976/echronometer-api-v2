@@ -43,7 +43,11 @@ export type ErrorCode =
   // El clima del cronómetro (07-CLIMA): sin llave o con OpenWeatherMap caído.
   | 'WEATHER_UNAVAILABLE'
   // La bandeja de avisos (08-AVISOS): no existe o es de otro usuario.
-  | 'NOTIFICATION_NOT_FOUND';
+  | 'NOTIFICATION_NOT_FOUND'
+  // La transmisión en vivo (09-EN_VIVO).
+  | 'LIVE_NOT_FOUND'
+  | 'LIVE_ENDED'
+  | 'LIVE_NO_AUDIENCE';
 
 const STATUS_BY_CODE: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
@@ -98,6 +102,12 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   // El archivo no está en la lista del trabajo.
   FILE_NOT_FOUND: 404,
   WEATHER_UNAVAILABLE: 503,
+  // La transmisión no existe, no es mía o no veo ninguno de sus caballos: no se distingue.
+  LIVE_NOT_FOUND: 404,
+  // Ya se cerró: para volver a transmitir hace falta otra.
+  LIVE_ENDED: 409,
+  // Nadie más puede ver esos caballos.
+  LIVE_NO_AUDIENCE: 409,
 };
 
 export class AppError extends Error {

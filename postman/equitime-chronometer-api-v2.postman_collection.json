@@ -2124,6 +2124,222 @@
       ]
     },
     {
+      "name": "57.7 En vivo: las que puedo ver ahora (200)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/live",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 200', () => pm.response.to.have.status(200));",
+              "pm.test('una lista', () => { const body = pm.response.json(); if (!(Array.isArray(body.data))) throw new Error(JSON.stringify(body).slice(0, 200)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.8 En vivo: transmitir sin nadie más en el caballo (409)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/live/{{horseId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"seq\": 1,\n  \"phase\": \"running\",\n  \"distance\": \"05 Furlongs\",\n  \"surface\": \"Dirt\",\n  \"elapsedMs\": 24600,\n  \"laps\": [\n    12.4,\n    24.5\n  ],\n  \"horses\": [\n    {\n      \"idHorse\": \"{{horseId}}\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Con dos cuentas en el caballo responde 201. Aquí la cuenta de la corrida está sola.",
+              "pm.test('responde 409', () => pm.response.to.have.status(409));",
+              "pm.test('LIVE_NO_AUDIENCE', () => { if (pm.response.json().error.code !== 'LIVE_NO_AUDIENCE') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.9 En vivo: los lapsos tienen que crecer (400)",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/live/{{horseId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"seq\": 1,\n  \"phase\": \"running\",\n  \"distance\": \"05 Furlongs\",\n  \"surface\": \"Dirt\",\n  \"elapsedMs\": 24600,\n  \"laps\": [\n    12.4,\n    12.4\n  ],\n  \"horses\": [\n    {\n      \"idHorse\": \"{{horseId}}\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('VALIDATION_FAILED', () => { if (pm.response.json().error.code !== 'VALIDATION_FAILED') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.10 En vivo: mirar una que no existe (404)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/live/{{horseId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('LIVE_NOT_FOUND', () => { if (pm.response.json().error.code !== 'LIVE_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.11 En vivo: cerrar una que no existe (404)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/live/{{horseId}}/end",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"saved\",\n  \"workouts\": []\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('LIVE_NOT_FOUND', () => { if (pm.response.json().error.code !== 'LIVE_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.12 En vivo: un video no va en vivo (400)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/files/uploads",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"purpose\": \"live\",\n  \"contentType\": \"video/mp4\",\n  \"size\": 2048,\n  \"idLive\": \"{{horseId}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 400', () => pm.response.to.have.status(400));",
+              "pm.test('VALIDATION_FAILED', () => { if (pm.response.json().error.code !== 'VALIDATION_FAILED') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "57.13 Pasar al trabajo un archivo de una que no existe (404)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/workouts/{{workoutId}}/files/from-live",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idLive\": \"{{horseId}}\",\n  \"key\": \"app/qa-v2/foto.jpg\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 404', () => pm.response.to.have.status(404));",
+              "pm.test('LIVE_NOT_FOUND', () => { if (pm.response.json().error.code !== 'LIVE_NOT_FOUND') throw new Error(JSON.stringify(pm.response.json())); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "58. Borrar el trabajo para todos (200)",
       "request": {
         "method": "DELETE",

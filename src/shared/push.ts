@@ -13,6 +13,8 @@ export type PushNotice = {
   // El número rojo del ícono en iOS: los avisos sin leer de quien lo recibe (Luis, 12-Dic). Solo la 2.5 lo pone al día al leer; a la
   // 2.3.1 le sigue llegando el 1 del API 1.
   badge?: number;
+  // Cuánto vale el aviso si el teléfono está apagado o sin red; después, FCM ya no lo entrega. Sin él, el plazo de FCM.
+  ttlSeconds?: number;
 };
 
 export type PushResult = { sent: number; failed: number };
@@ -83,19 +85,21 @@ export const CHANNEL_V25 = 'equitime_avisos';
 
 // El mensaje del API 1, campo por campo: sonido `first_call`, el canal de la app que lo recibe, hilo y la imagen si la hay.
 export function fcmMessage(targets: string[], notice: PushNotice, key: 'tokens' | 'fids' = 'tokens'): Record<string, unknown> {
-  const { title, body, threadId, imageUrl } = notice;
+  const { title, body, threadId, imageUrl, ttlSeconds } = notice;
+  const expiration = ttlSeconds ? { 'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlSeconds) } : {};
   return {
     [key]: targets,
     notification: { title, body, ...(imageUrl ? { image: imageUrl } : {}) },
     data: { ...notice.data, timestamp: new Date().toISOString() },
     apns: {
-      headers: { 'apns-priority': '10', 'apns-push-type': 'alert', 'apns-collapse-id': threadId },
+      headers: { 'apns-priority': '10', 'apns-push-type': 'alert', 'apns-collapse-id': threadId, ...expiration },
       payload: { aps: { alert: { title, body }, sound: 'first_call.caf', badge: key === 'fids' ? (notice.badge ?? 1) : 1, 'mutable-content': 1, 'thread-id': threadId } },
       ...(imageUrl ? { fcmOptions: { imageUrl } } : {}),
     },
     android: {
       priority: 'high',
       collapseKey: threadId,
+      ...(ttlSeconds ? { ttl: ttlSeconds * 1000 } : {}),
       notification: {
         title,
         body,

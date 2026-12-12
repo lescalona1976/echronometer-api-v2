@@ -13,7 +13,7 @@ const localDateTime = z
   .transform((value) => (value.length === 16 ? `${value}:00` : value.slice(0, 19)));
 
 // El clima con las claves que guarda la 2.3.1 (649 trabajos, 8-Dic). El mismo esquema estricto de eAuction.
-const weatherData = z
+export const weatherData = z
   .object({
     temperature: z.number(),
     humidity: z.number(),
@@ -34,7 +34,18 @@ const lapTotal = z
   .max(3600)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, 'At most two decimals');
 
-const flag = z.union([z.literal(0), z.literal(1)]);
+// Los acumulados, crecientes. El trabajo pide al menos uno; la transmisión en vivo (09-EN_VIVO) empieza sin ninguno.
+export const lapTotals = z
+  .array(lapTotal)
+  .max(30)
+  .refine((totals) => totals.every((total, index) => index === 0 || Math.round(total * 100) > Math.round(totals[index - 1]! * 100)), {
+    message: 'Each lap total must be greater than the previous one',
+  });
+
+export const flag = z.union([z.literal(0), z.literal(1)]);
+
+// El color como número de Flutter (la forma de 1.086 de los 3.597 trabajos).
+export const customColor = z.string().regex(/^\d{1,10}$/, 'Expected a color number').or(z.literal(''));
 
 export const workoutParamsSchema = z.object({ id }).strict();
 
@@ -49,14 +60,7 @@ export const putWorkoutSchema = z
     date: localDateTime.optional(),
     // El desfase con UTC de la hora del lugar, en minutos (Costa Rica: −360). Lo toma el teléfono al cronometrar (04 § 7.5).
     utcOffset: z.number().int().min(-720).max(840).nullable().optional(),
-    laps: z
-      .array(lapTotal)
-      .min(1)
-      .max(30)
-      .refine((totals) => totals.every((total, index) => index === 0 || Math.round(total * 100) > Math.round(totals[index - 1]! * 100)), {
-        message: 'Each lap total must be greater than the previous one',
-      })
-      .optional(),
+    laps: lapTotals.min(1).optional(),
     trainer: text.optional(),
     jockey: text.optional(),
     racecourse: text.optional(),
@@ -65,8 +69,7 @@ export const putWorkoutSchema = z
     workoutType: z.enum(WORKOUT_TYPES).or(z.literal('')).optional(),
     trackCondition: z.enum(TRACK_CONDITIONS).optional(),
     weatherData: weatherData.nullable().optional(),
-    // El color como número de Flutter (la forma de 1.086 de los 3.597 trabajos).
-    customColor: z.string().regex(/^\d{1,10}$/, 'Expected a color number').or(z.literal('')).optional(),
+    customColor: customColor.optional(),
     isCalendar: flag.optional(),
     comments: z.string().max(999).optional(),
     isVisibleComments: flag.optional(),
