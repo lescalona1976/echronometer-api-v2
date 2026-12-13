@@ -206,6 +206,12 @@ export class FakeEmailCodes {
 }
 
 export class FakeSessions {
+  // Las cuentas borradas, que en la base quedan en `sync_tombstone`.
+  deleted = new Set<string>();
+  async accountDeleted(idUser: string): Promise<boolean> {
+    return this.deleted.has(idUser);
+  }
+
   rows = new Map<string, SessionInput>();
   limits = new Map<string, number>();
   blocks: SlotVerdict[] = [];

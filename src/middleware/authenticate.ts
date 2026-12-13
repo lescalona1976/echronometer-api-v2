@@ -24,7 +24,9 @@ export function authenticate(tokens: Tokens, sessions: Sessions, logger: Logger)
     // Principio heredado: si no se puede comprobar, se deja pasar. Fallar cerrado aquí tumbaría toda la app.
     try {
       if (!(await sessions.exists(claims.idUser, claims.deviceId))) {
-        next(new AppError('SESSION_KICKED', MESSAGES.SESSION_KICKED));
+        // Si no se puede saber, la ranura se liberó: nunca se da por borrada una cuenta sin prueba.
+        const deleted = await sessions.accountDeleted(claims.idUser).catch(() => false);
+        next(deleted ? new AppError('ACCOUNT_DELETED', MESSAGES.ACCOUNT_DELETED) : new AppError('SESSION_KICKED', MESSAGES.SESSION_KICKED));
         return;
       }
     } catch (error) {

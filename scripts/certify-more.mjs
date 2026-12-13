@@ -5,8 +5,8 @@
 // - Levanta el API compilado (dist/) en un puerto libre, contra la base del .env, y lo llama por HTTP.
 // - Solo corre si la base es echronometer_test (por el nombre y por SELECT DATABASE()) y con el correo apagado.
 // - Crea sus propias cuentas (`cert-…@example.invalid`), con caballos, trabajos y lo demás de prueba, y lo borra al final.
-// - No sale ningún correo: el cartero se sustituye por uno que solo anota. Nada se sube: el almacenamiento es el real del
-//   API, que responde 503.
+// - No sale ningún correo: el cartero se sustituye por uno que solo anota. Nada se sube: el almacenamiento va
+//   apagado, aunque el .env tenga su llave, y responde 503.
 // - Para `DELETE /me` toma una huella de cada tabla sin las filas de esta corrida, antes y después: lo de los demás
 //   usuarios no puede cambiar.
 import { createHash, randomUUID } from 'node:crypto';
@@ -20,6 +20,7 @@ const TEST_DB = 'echronometer_test';
 
 process.loadEnvFile('.env');
 const config = loadConfig();
+config.spaces = { ...config.spaces, key: '', secret: '' };
 if (config.db.name !== TEST_DB) throw new Error(`Refusing to certify against ${config.db.name}`);
 if (config.mail.enabled) throw new Error('Refusing to certify with real mail enabled');
 
@@ -405,7 +406,11 @@ try {
   check('3.8 borrar', 'ninguna lista de la base lo nombra', '0',
     (await total('SELECT COUNT(*) FROM sharehorse WHERE FIND_IN_SET(?, idUserShared) > 0', [idDelete]))
     + (await total('SELECT COUNT(*) FROM shareworkout WHERE FIND_IN_SET(?, idUserShared) > 0', [idDelete])));
-  record('3.8 borrar', 'el token del borrado ya no sirve', '401 SESSION_KICKED', await call('GET', '/me', undefined, deleteToken));
+  record('3.8 borrar', 'el token del borrado ya no sirve, y dice por qué', '401 ACCOUNT_DELETED', await call('GET', '/me', undefined, deleteToken));
+  const renew = (refreshToken) => call('POST', '/auth/refresh', { refreshToken, platform: 'android', appVersion: '2.5.0+250' });
+  record('3.8 borrar', 'su sesión abierta: la cuenta se borró', '401 ACCOUNT_DELETED', await renew(deleteLogin.body.refreshToken));
+  record('3.8 borrar', 'una sesión inventada no recibe esa respuesta', '401 INVALID_REFRESH_TOKEN', await renew('x'.repeat(43)));
+  check('3.8 borrar', 'una marca por sesión abierta', '1', await total("SELECT COUNT(*) FROM sync_tombstone WHERE idUser = ? AND entity = 'account'", [idDelete]));
   record('3.8 borrar', 'entrar con la cuenta borrada', '401 INVALID_CREDENTIALS', await login('delete', 'd1'));
 
   othersAfter = await fingerprints();

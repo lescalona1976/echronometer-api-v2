@@ -8,6 +8,13 @@ import { MESSAGES } from './messages.js';
 // ventana es un reintento, no un robo: eAuction 1.0 enseñó que un tropiezo de red no debe sacar a nadie.
 const RETRY_WINDOW_SECONDS = 30;
 
+// Lo que queda al borrar una cuenta, en `sync_tombstone`: una fila por sesión abierta, con media huella de su token (144 bits, lo
+// que cabe en la columna). Solo el teléfono que tenía esa sesión puede probar que su cuenta se borró, y entonces quita su copia.
+// Un token vencido, liberado o inventado nunca da esa respuesta: borrar los datos de un teléfono pide una prueba.
+export const ACCOUNT_TOMBSTONE = 'account';
+const TOMBSTONE_ID_LENGTH = 36;
+export const tombstoneId = (tokenHash: string) => tokenHash.slice(0, TOMBSTONE_ID_LENGTH);
+
 export type RefreshOwner = { idUser: string; deviceId: string };
 export type RotatedToken = RefreshOwner & { refreshToken: string };
 
@@ -46,6 +53,13 @@ export class RefreshTokens {
         [hash(token)],
       );
       const row = rows[0];
+      if (!row) {
+        const [deleted] = await connection.query<RowDataPacket[]>(
+          'SELECT id FROM sync_tombstone WHERE entity = ? AND entityId = ? LIMIT 1',
+          [ACCOUNT_TOMBSTONE, tombstoneId(hash(token))],
+        );
+        if (deleted.length > 0) throw new AppError('ACCOUNT_DELETED', MESSAGES.ACCOUNT_DELETED);
+      }
       if (!row || row.revokedAt || Number(row.expired) === 1) throw invalidToken();
 
       const owner = { idUser: String(row.idUser), deviceId: String(row.deviceId) };

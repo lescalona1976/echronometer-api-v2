@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { Logger } from 'pino';
 import type { Db } from '../core/db.js';
+import { ACCOUNT_TOMBSTONE } from './refreshTokens.js';
 
 const CONFIG_TTL_MS = 60 * 1000;
 
@@ -91,6 +92,15 @@ export class Sessions {
       'SELECT id FROM user_session WHERE idUser = ? AND deviceId = ? LIMIT 1',
       [idUser, deviceId],
     );
+    return rows.length > 0;
+  }
+
+  // Sin ranura: ¿la liberaron, o la cuenta se borró? El token de acceso ya probó de quién es.
+  async accountDeleted(idUser: string): Promise<boolean> {
+    const [rows] = await this.db.query<RowDataPacket[]>('SELECT id FROM sync_tombstone WHERE idUser = ? AND entity = ? LIMIT 1', [
+      idUser,
+      ACCOUNT_TOMBSTONE,
+    ]);
     return rows.length > 0;
   }
 

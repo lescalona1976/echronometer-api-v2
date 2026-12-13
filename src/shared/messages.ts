@@ -24,6 +24,7 @@ export const MESSAGES = {
   WEATHER_UNAVAILABLE: 'The weather is not available right now.',
   TOO_MANY_SUPPORT_MESSAGES: 'Too many support messages. Please try again later.',
   ACCOUNT_DISABLED: 'Your account has been deactivated. Please consult your system administrator.',
+  ACCOUNT_DELETED: 'This account was deleted.',
   UPDATE_REQUIRED: 'Please update EquiTime Chronometer from the App Store or Google Play to continue.',
   DEVICE_LIMIT: 'This account has reached its device limit.',
   FORBIDDEN: 'You do not have permission to do this.',

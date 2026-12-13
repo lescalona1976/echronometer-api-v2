@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -8,6 +9,8 @@ import { exposesDevCode } from '../src/app.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import { authenticate } from '../src/middleware/authenticate.js';
 import { hashPassword, md5Hash, verifyPassword } from '../src/shared/passwords.js';
+import type { Db } from '../src/core/db.js';
+import { RefreshTokens, tombstoneId } from '../src/shared/refreshTokens.js';
 import type { Sessions } from '../src/shared/sessions.js';
 import { Tokens } from '../src/shared/tokens.js';
 import { buildAuth, DEVICE, makeUser, TEST_SECRET } from './authFakes.js';
@@ -550,7 +553,7 @@ describe('POST /auth/refresh, /auth/logout and /auth/devices/release', () => {
 describe('authenticate', () => {
   const tokens = new Tokens(TEST_SECRET, 3600);
 
-  function guarded(sessions: Pick<Sessions, 'exists'>) {
+  function guarded(sessions: Pick<Sessions, 'exists'> & Partial<Pick<Sessions, 'accountDeleted'>>) {
     const app = express();
     app.get('/private', authenticate(tokens, sessions as Sessions, pino({ level: 'silent' })), (_req, res) => {
       res.json(res.locals.auth);
@@ -589,7 +592,7 @@ describe('authenticate', () => {
   it('answers SESSION_KICKED without a slot, and lets the request through when the database fails', async () => {
     const token = tokens.sign({ idUser: 'u1', deviceId: 'd1' });
 
-    const kicked = await request(guarded({ exists: async () => false }))
+    const kicked = await request(guarded({ exists: async () => false, accountDeleted: async () => false }))
       .get('/private')
       .set('Authorization', `Bearer ${token}`);
     expect(kicked.body.error.code).toBe('SESSION_KICKED');
@@ -604,6 +607,54 @@ describe('authenticate', () => {
       .get('/private')
       .set('Authorization', `Bearer ${token}`);
     expect(down.status).toBe(200);
+  });
+});
+
+describe('la cuenta borrada', () => {
+  const tokens = new Tokens(TEST_SECRET, 3600);
+  const token = tokens.sign({ idUser: 'u1', deviceId: 'd1' });
+  const gone = (accountDeleted: () => Promise<boolean>) => {
+    const app = express();
+    const sessions = { exists: async () => false, accountDeleted } as unknown as Sessions;
+    app.get('/private', authenticate(tokens, sessions, pino({ level: 'silent' })), (_req, res) => res.json({}));
+    app.use(errorHandler(pino({ level: 'silent' })));
+    return request(app).get('/private').set('Authorization', `Bearer ${token}`);
+  };
+
+  it('answers ACCOUNT_DELETED with its proof, and SESSION_KICKED when it cannot tell', async () => {
+    const deleted = await gone(async () => true);
+    expect([deleted.status, deleted.body.error.code]).toEqual([401, 'ACCOUNT_DELETED']);
+    const unknown = await gone(async () => {
+      throw new Error('database down');
+    });
+    expect(unknown.body.error.code).toBe('SESSION_KICKED');
+  });
+
+  // Una base de mentira que responde por consulta: la sesión ya no está.
+  function tokensWith(tombstones: string[]) {
+    const asked: unknown[][] = [];
+    const connection = {
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+      query: async (sql: string, values: unknown[]) => {
+        if (!sql.includes('sync_tombstone')) return [[]];
+        asked.push(values);
+        return [tombstones.includes(String(values[1])) ? [{ id: 1 }] : []];
+      },
+    };
+    return { refresh: new RefreshTokens({ getConnection: async () => connection } as unknown as Db, 90), asked };
+  }
+
+  it('refresh: only the session that was open gets ACCOUNT_DELETED', async () => {
+    const mine = 'a'.repeat(43);
+    const id = tombstoneId(createHash('sha256').update(mine).digest('hex'));
+    const { refresh, asked } = tokensWith([id]);
+    await expect(refresh.rotate(mine)).rejects.toMatchObject({ code: 'ACCOUNT_DELETED', status: 401 });
+    expect(asked[0]).toEqual(['account', id]);
+    expect(id).toHaveLength(36);
+    await expect(refresh.rotate('b'.repeat(43))).rejects.toMatchObject({ code: 'INVALID_REFRESH_TOKEN' });
   });
 });
 

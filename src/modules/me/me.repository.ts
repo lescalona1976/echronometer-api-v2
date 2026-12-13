@@ -4,6 +4,7 @@ import type {
   RowDataPacket,
 } from "mysql2/promise";
 import type { Db } from "../../core/db.js";
+import { ACCOUNT_TOMBSTONE } from "../../shared/refreshTokens.js";
 import {
   readChronometer,
   type ChronometerPreferences,
@@ -308,6 +309,16 @@ export class MeRepository {
           );
         }
       }
+
+      // Paso 10 c (13-Dic): la marca para los teléfonos de la cuenta, antes de borrar sus sesiones. Solo las que siguen abiertas.
+      await run(
+        "sync_tombstone (account)",
+        `INSERT INTO sync_tombstone (entity, entityId, idUser)
+         SELECT ?, LEFT(tokenHash, 36), idUser FROM user_refresh_token
+          WHERE idUser = ? AND revokedAt IS NULL AND expiresAt > NOW()
+            AND (usedAt IS NULL OR usedAt > NOW() - INTERVAL 1 MINUTE)`,
+        [ACCOUNT_TOMBSTONE, idUser],
+      );
 
       // Pasos 11 a 14: la cuenta.
       for (const table of ACCOUNT_TABLES) {

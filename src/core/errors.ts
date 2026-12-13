@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'UNAUTHORIZED'
   | 'TOKEN_EXPIRED'
   | 'ACCOUNT_DISABLED'
+  | 'ACCOUNT_DELETED'
   | 'EMAIL_NOT_VERIFIED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
@@ -57,6 +58,8 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   UNAUTHORIZED: 401,
   TOKEN_EXPIRED: 401,
   ACCOUNT_DISABLED: 403,
+  // La cuenta se borró y quien llama lo prueba con su sesión: el teléfono quita su copia (privacidad, 13-Dic).
+  ACCOUNT_DELETED: 401,
   // Clave correcta, correo sin verificar: la app abre «Verifica tu correo» (01-ACCESO, 3.1 paso 6).
   EMAIL_NOT_VERIFIED: 403,
   FORBIDDEN: 403,
