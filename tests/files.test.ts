@@ -261,4 +261,24 @@ describe('workout files (04-TRABAJOS 4.6)', () => {
     await t.files.removeWorkoutFile(owner, WORKOUT, 'https://eworkoutspace.example/abc_1.jpg');
     expect(t.store.deleted).toEqual([]);
   });
+
+  // Los grupos viejos de nombres separados por comas (13-Dic).
+  it('removes one name of a comma-joined group and keeps the rest', async () => {
+    const t = build();
+    const owner = t.person('Owner');
+    t.targets.workout.media = [{ type: 'image/jpeg', filename: 'a.jpg, b.jpg,c.jpg', uploadedBy: 'x', visibility: 'public' }];
+    const remove = async (ref: string) => ((await t.files.removeWorkoutFile(owner, WORKOUT, ref)) as { removed: boolean }).removed;
+    const names = () => mediaItems(t.targets.workout.media).map((item) => item.filename);
+
+    expect(await code(t.files.removeWorkoutFile(t.person('Guest'), WORKOUT, 'b.jpg'))).toBe('FORBIDDEN');
+    expect(await remove('b.jp')).toBe(false);
+    expect(await remove('b.jpg')).toBe(true);
+    expect(mediaItems(t.targets.workout.media)).toEqual([{ type: 'image/jpeg', filename: 'a.jpg,c.jpg', uploadedBy: 'x', visibility: 'public' }]);
+    expect(await remove('b.jpg')).toBe(false);
+    await remove('a.jpg');
+    expect(names()).toEqual(['c.jpg']);
+    await remove('c.jpg');
+    expect(names()).toEqual([]);
+    expect(t.store.deleted).toEqual([]);
+  });
 });

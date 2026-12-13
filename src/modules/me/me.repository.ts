@@ -6,6 +6,13 @@ import type {
 import type { Db } from "../../core/db.js";
 import { ACCOUNT_TOMBSTONE } from "../../shared/refreshTokens.js";
 import {
+  doomedKeys,
+  ownCopies,
+  planFiles,
+  remainingNames,
+  type AccountFiles,
+} from "./accountFiles.js";
+import {
   readChronometer,
   type ChronometerPreferences,
 } from "./me.preferences.js";
@@ -173,7 +180,13 @@ export class MeRepository {
 
   // Borra la cuenta y todo lo suyo sin tocar lo que otros usan (02-MAS, 3.8). Una sola transacción: si algo falla, no se
   // borra nada.
-  async deleteAccount(idUser: string, email: string): Promise<DeletedRows> {
+  // `dropFiles` recibe sus archivos con las filas ya borradas y sin confirmar: si falla, la cuenta sigue viva.
+  async deleteAccount(
+    idUser: string,
+    email: string,
+    mediaOrigin: string,
+    dropFiles: (files: AccountFiles) => Promise<void>,
+  ): Promise<DeletedRows> {
     return this.inTransaction(async (connection) => {
       const deleted: DeletedRows = {};
       const run = async (label: string, sql: string, values: unknown[]) => {
@@ -223,6 +236,14 @@ export class MeRepository {
         if (rows[0]) heirs.set(idHorse, String(rows[0].idUser));
         else horses.push(idHorse);
       }
+
+      // Sus archivos, antes de que se vayan las filas que los nombran (13-Dic).
+      const candidates = await doomedKeys(connection, mediaOrigin, {
+        idUser,
+        workouts,
+        horses,
+        copies: await ownCopies(connection, idUser),
+      });
 
       // Pasos 3 a 6: los trabajos.
       // Con la lista vacía, la parte `IN (...)` no se ejecuta: un relleno como `''` coincidiría con filas ajenas (en esta base
@@ -330,6 +351,19 @@ export class MeRepository {
         [email],
       );
       await run("user", "DELETE FROM user WHERE id = ?", [idUser]);
+
+      // Paso 15 (13-Dic): las copias de lo que borró, también las que acaban de dejar los triggers. La baja se queda: los demás
+      // teléfonos la necesitan para quitarlo.
+      const copies = await ownCopies(connection, idUser);
+      if (copies.length > 0)
+        await run(
+          "sync_tombstone (payload)",
+          "UPDATE sync_tombstone SET payload = NULL WHERE id IN (?)",
+          [copies],
+        );
+
+      // Paso 16, el último: los archivos que ya nadie nombra.
+      await dropFiles(planFiles(candidates, await remainingNames(connection)));
       return deleted;
     });
   }

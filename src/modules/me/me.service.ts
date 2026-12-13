@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import { AppError } from '../../core/errors.js';
 import { requireActiveUser } from '../../shared/activeUser.js';
+import type { FileStore } from '../../shared/fileStorage.js';
 import type { PushTokens } from '../../shared/pushTokens.js';
 import type { AttemptLimiter } from '../../shared/attemptLimiter.js';
 import { MAIL_LANGUAGES, type Mailer, type MailLanguage } from '../../shared/mail.js';
@@ -9,6 +10,7 @@ import { hashPassword, verifyPassword } from '../../shared/passwords.js';
 import type { RefreshTokens } from '../../shared/refreshTokens.js';
 import type { TokenClaims } from '../../shared/tokens.js';
 import type { AuthRepository, PublicUser, UserRecord } from '../auth/auth.repository.js';
+import { userFolder } from '../files/files.tickets.js';
 import type { MeRepository, SavedPreferences, StoredPreferences } from './me.repository.js';
 import type {
   ChangePasswordInput,
@@ -20,6 +22,14 @@ import type {
 
 // Una marca del teléfono más allá de un día en el futuro bloquearía todos los cambios posteriores (02-MAS, 3.5).
 const FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
+// Dónde viven los archivos de la cuenta: la carpeta de la 2.5 sale del id con la misma llave que las subidas (`FilesService`).
+export type AccountStorage = {
+  store: Pick<FileStore, 'accountDeleteEnabled' | 'listKeys' | 'deleteAccountKeys'>;
+  mediaOrigin: string;
+  uploadPrefix: string;
+  secret: string;
+};
 
 export type MeLimiters = { password: AttemptLimiter; support: AttemptLimiter };
 
@@ -41,6 +51,7 @@ export class MeService {
     private readonly limiters: MeLimiters,
     private readonly mailer: Mailer,
     private readonly logger: Logger,
+    private readonly storage: AccountStorage,
     private readonly now: () => number = Date.now,
     // El token de FCM del aparato (como eAuction 2.0, PUT /me/push-token): sin él, el aviso de Trabajos (04, 4.2) no llega.
     private readonly pushTokens: Pick<PushTokens, 'save'> | null = null,
@@ -106,9 +117,20 @@ export class MeService {
     const user = await this.activeUser(idUser);
     await this.requireCurrentPassword(user, input.currentPassword);
 
-    // Sus archivos se quedan en el bucket hasta que Luis decida el almacenamiento (02-MAS, abierto 1).
-    const deleted = await this.repository.deleteAccount(user.id, user.email);
-    this.logger.info({ idUser: user.id, deleted }, 'Account deleted');
+    // Sus archivos, si está encendido (`SPACES_ACCOUNT_DELETE_ENABLED`); apagado, solo se anota cuántos serían.
+    const { store, mediaOrigin, uploadPrefix, secret } = this.storage;
+    let files = {};
+    const deleted = await this.repository.deleteAccount(user.id, user.email, mediaOrigin, async (found) => {
+      const keys = new Set(found.keys);
+      if (store.accountDeleteEnabled) {
+        // Lo que subió la 2.5 y ya no nombra ninguna fila: las fotos que cambió o quitó.
+        const folder = await store.listKeys(`${uploadPrefix}${userFolder(secret, user.id)}/`);
+        for (const key of folder) if (!found.isNamed(key)) keys.add(key);
+      }
+      files = { files: keys.size, shared: found.shared.length, unknown: found.unknown.length, filesDeleted: store.accountDeleteEnabled };
+      await store.deleteAccountKeys([...keys]);
+    });
+    this.logger.info({ idUser: user.id, deleted, ...files }, 'Account deleted');
     return { deleted: true };
   }
 

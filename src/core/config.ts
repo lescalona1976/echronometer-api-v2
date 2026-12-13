@@ -45,6 +45,8 @@ const envSchema = z.object({
   SPACES_BUCKET: z.string().default('eworkoutspace'),
   SPACES_ENDPOINT: z.url({ protocol: /^https$/ }).default('https://sfo3.digitaloceanspaces.com'),
   SPACES_DELETE_ENABLED: z.enum(['true', 'false']).default('false'),
+  // Aparte: solo al borrar la cuenta se borran sus archivos del bucket (Luis, 13-Dic; 02-MAS, 3.8).
+  SPACES_ACCOUNT_DELETE_ENABLED: z.enum(['true', 'false']).default('false'),
   // Los avisos push (04-TRABAJOS, 4.2): como el correo, solo en producción. La cuenta de servicio de Firebase vive en el droplet;
   // aquí solo va su ruta, nunca su contenido.
   PUSH_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -82,7 +84,17 @@ export type Config = {
     logCodes: boolean;
   };
   files: { uploadPrefix: string };
-  spaces: { key: string; secret: string; bucket: string; endpoint: string; deleteEnabled: boolean; publicOrigin: string };
+  spaces: {
+    key: string;
+    secret: string;
+    bucket: string;
+    endpoint: string;
+    deleteEnabled: boolean;
+    accountDeleteEnabled: boolean;
+    // Lo único que se puede borrar del bucket; vacío, todo. La base de copia nombra archivos reales de los usuarios.
+    deletablePrefix: string;
+    publicOrigin: string;
+  };
   publicBaseUrl: string;
   helpVideosBaseUrl: string;
   weather: { apiKey: string };
@@ -159,6 +171,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       bucket: env.SPACES_BUCKET,
       endpoint: env.SPACES_ENDPOINT,
       deleteEnabled: env.SPACES_DELETE_ENABLED === 'true',
+      accountDeleteEnabled: env.SPACES_ACCOUNT_DELETE_ENABLED === 'true',
+      deletablePrefix: env.NODE_ENV === 'production' ? '' : 'app/qa-v2/',
       // La URL pública que lee la 2.3.1: `https://<bucket>.<región>.digitaloceanspaces.com/<clave>`.
       publicOrigin: `https://${env.SPACES_BUCKET}.${new URL(env.SPACES_ENDPOINT).host}`,
     },

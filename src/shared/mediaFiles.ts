@@ -49,6 +49,18 @@ export function mediaUrls(filename: unknown, origin: string): string[] {
   return urls;
 }
 
+// Las claves del bucket de un `filename`, en cualquiera de sus formas. Para borrar (`me/accountFiles.ts`).
+export function mediaKeys(filename: unknown, origin: string): string[] {
+  return mediaUrls(filename, origin).map((url) => {
+    const path = new URL(url).pathname.slice(1);
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  });
+}
+
 export function publicFiles(items: { filename?: unknown; type?: unknown }[], origin: string): PublicFile[] {
   const seen = new Set<string>();
   const files: PublicFile[] = [];

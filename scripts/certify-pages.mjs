@@ -17,7 +17,7 @@ const config = {
   mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: false },
   files: { uploadPrefix: 'app/' }, publicBaseUrl: BASE,
   // Sin llave: las páginas no tocan el almacenamiento de archivos ni el clima.
-  spaces: { endpoint: 'https://example.invalid', bucket: 'none', key: '', secret: '', deleteEnabled: false, publicOrigin: 'https://none.example.invalid' }, weather: { apiKey: null },
+  spaces: { endpoint: 'https://example.invalid', bucket: 'none', key: '', secret: '', deleteEnabled: false, accountDeleteEnabled: false, deletablePrefix: 'app/qa-v2/', publicOrigin: 'https://none.example.invalid' }, weather: { apiKey: null },
 };
 // La base es un objeto vacío: si alguna página la tocara, fallaría.
 const app = createApp({ logger: pino({ level: 'silent' }), db: {}, config });

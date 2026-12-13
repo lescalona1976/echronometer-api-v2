@@ -1,10 +1,12 @@
 import express from 'express';
 import { pino } from 'pino';
+import { AppError } from '../src/core/errors.js';
 import { authenticate } from '../src/middleware/authenticate.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import type { AuthRepository } from '../src/modules/auth/auth.repository.js';
 import { fileRoutes } from '../src/modules/files/files.routes.js';
 import { FilesService } from '../src/modules/files/files.service.js';
+import { planFiles, type AccountFiles } from '../src/modules/me/accountFiles.js';
 import { readChronometer, type ChronometerPreferences } from '../src/modules/me/me.preferences.js';
 import type { DeletedRows, MeRepository, ProfileFields, SavedPreferences, StoredPreferences } from '../src/modules/me/me.repository.js';
 import { meRoutes } from '../src/modules/me/me.routes.js';
@@ -59,7 +61,11 @@ export class FakeMeRepository {
     return { chronometer, updatedAt, applied: true };
   }
 
-  async deleteAccount(idUser: string): Promise<DeletedRows> {
+  // Lo que el repositorio de verdad encuentra en la base.
+  accountFiles: AccountFiles = planFiles([], new Set());
+
+  async deleteAccount(idUser: string, _email: string, _origin: string, dropFiles: (files: AccountFiles) => Promise<void>): Promise<DeletedRows> {
+    await dropFiles(this.accountFiles);
     this.users.users.delete(idUser);
     this.deletedAccounts.push(idUser);
     return { user: 1 };
@@ -69,6 +75,8 @@ export class FakeMeRepository {
 // El bucket en memoria: lo que «sube» la prueba con `put`.
 export class FakeFileStore implements FileStore {
   uploadsEnabled = true;
+  accountDeleteEnabled = false;
+  failing = false;
   objects = new Map<string, StoredObject & { public: boolean }>();
   deleted: string[] = [];
   copied: [string, string][] = [];
@@ -102,6 +110,15 @@ export class FakeFileStore implements FileStore {
     }
   }
 
+  async listKeys(prefix: string) {
+    return [...this.objects.keys()].filter((key) => key.startsWith(prefix));
+  }
+
+  async deleteAccountKeys(keys: string[]) {
+    if (this.failing) throw new AppError('STORAGE_UNAVAILABLE', 'x');
+    if (this.accountDeleteEnabled) await this.deleteKeys(keys);
+  }
+
   put(key: string, size: number, contentType: string) {
     this.objects.set(key, { size, contentType, public: false });
   }
@@ -131,6 +148,7 @@ export function buildMe() {
     { password: new AttemptLimiter(PASSWORD_CHECK_RULES, now), support: new AttemptLimiter(SUPPORT_RULES, now) },
     mailer as unknown as Mailer,
     logger,
+    { store, mediaOrigin: 'https://bucket.example.invalid', uploadPrefix: 'app/', secret: TEST_SECRET },
     now,
   );
   // El avatar no toca caballos ni trabajos: sus almacenes no hacen falta aquí (los prueba tests/files.test.ts).

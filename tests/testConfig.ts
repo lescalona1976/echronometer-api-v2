@@ -14,7 +14,7 @@ export const testConfig: Config = {
   push: { enabled: false, serviceAccountPath: '' },
   mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: true },
   files: { uploadPrefix: 'app/' },
-  spaces: { key: '', secret: '', bucket: 'bucket', endpoint: 'https://region.example.invalid', deleteEnabled: false, publicOrigin: 'https://bucket.region.example.invalid' },
+  spaces: { key: '', secret: '', bucket: 'bucket', endpoint: 'https://region.example.invalid', deleteEnabled: false, accountDeleteEnabled: false, deletablePrefix: 'app/qa-v2/', publicOrigin: 'https://bucket.region.example.invalid' },
   publicBaseUrl: 'https://api.example.invalid/v2',
   helpVideosBaseUrl: 'https://api.example.invalid/assets/help/videos',
   weather: { apiKey: '' },

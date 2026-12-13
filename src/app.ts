@@ -127,6 +127,8 @@ export function createApp({
 
   // Las rutas con sesión (02-MAS en adelante).
   const requireAuth = authenticate(tokens, sessions, logger);
+  // Spaces con la llave propia del API 2.0 (360 de archivos, 9-Dic); sin llave, las subidas responden 503.
+  const fileStore = customFileStore ?? new SpacesFileStore(config.spaces, logger);
   const meRepository = new MeRepository(db);
   const meService = new MeService(
     repository,
@@ -135,11 +137,10 @@ export function createApp({
     { password: new AttemptLimiter(PASSWORD_CHECK_RULES), support: new AttemptLimiter(SUPPORT_RULES) },
     mailer,
     logger,
+    { store: fileStore, mediaOrigin: config.spaces.publicOrigin, uploadPrefix: config.files.uploadPrefix, secret: config.jwt.secret },
     Date.now,
     pushTokens,
   );
-  // Spaces con la llave propia del API 2.0 (360 de archivos, 9-Dic); sin llave, las subidas responden 503.
-  const fileStore = customFileStore ?? new SpacesFileStore(config.spaces, logger);
   app.use('/me', meRoutes({ requireAuth, service: meService, sessions, accessLog }));
 
   // Caballos y la base de la sincronización (03-CABALLOS); Trabajos (04-TRABAJOS) suma su fuente a /sync/changes.

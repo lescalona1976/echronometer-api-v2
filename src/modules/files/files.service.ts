@@ -54,6 +54,23 @@ export function mediaItems(value: unknown): MediaItem[] {
 // ¿Este elemento es el archivo `ref`? Por su clave o por su URL, que es como lo nombran la 2.5 y la 2.3.1.
 const isRef = (item: MediaItem, ref: string) => item.key === ref || item.filename === ref;
 
+// Un `filename` viejo puede traer varios nombres separados por comas (215 en la base, 13-Dic). La app 2.5 los muestra aparte y cada
+// uno se quita por su nombre: sale ese y los demás se quedan. Devuelve cómo queda la lista y lo que salió.
+function withoutRef(list: MediaItem[], ref: string): { kept: MediaItem[]; removed: MediaItem[] } {
+  const kept: MediaItem[] = [];
+  const removed: MediaItem[] = [];
+  for (const item of list) {
+    const names = typeof item.filename === 'string' && !item.key ? item.filename.split(',').map((name) => name.trim()).filter(Boolean) : [];
+    if (isRef(item, ref)) removed.push(item);
+    else if (names.length > 1 && names.includes(ref)) {
+      removed.push({ ...item, filename: ref });
+      const rest = names.filter((name) => name !== ref);
+      if (rest.length > 0) kept.push({ ...item, filename: rest.join(',') });
+    } else kept.push(item);
+  }
+  return { kept, removed };
+}
+
 // Subidas directas, de `FilesService` de eAuction 2.0: el API firma, la app sube y el API verifica, publica y anota. Los
 // destinos: la foto del perfil, la del caballo, los archivos del trabajo (360 de archivos, 9-Dic) y los de la transmisión en vivo
 // (09-EN_VIVO).
@@ -183,14 +200,14 @@ export class FilesService {
   async removeWorkoutFile(idUser: string, idWorkout: string, ref: string) {
     await requireActiveUser(this.users, idUser);
     const context = await this.requireWorkoutViewer(idUser, idWorkout);
-    const item = mediaItems(context.workout.media).find((candidate) => isRef(candidate, ref));
-    if (!item) return { removed: false, ...(await this.workoutView(idUser, idWorkout)) };
-    this.requireFileManager(context, idUser, item);
+    const found = withoutRef(mediaItems(context.workout.media), ref).removed;
+    if (found.length === 0) return { removed: false, ...(await this.workoutView(idUser, idWorkout)) };
+    this.requireFileManager(context, idUser, found[0]!);
     let removed: MediaItem[] = [];
     await this.workouts.updateMedia(idUser, idWorkout, (current) => {
-      const list = mediaItems(current);
-      removed = list.filter((candidate) => isRef(candidate, ref));
-      return removed.length === 0 ? null : list.filter((candidate) => !isRef(candidate, ref));
+      const result = withoutRef(mediaItems(current), ref);
+      removed = result.removed;
+      return removed.length === 0 ? null : result.kept;
     });
     await this.dropAppFiles(removed);
     return { removed: removed.length > 0, ...(await this.workoutView(idUser, idWorkout)) };
