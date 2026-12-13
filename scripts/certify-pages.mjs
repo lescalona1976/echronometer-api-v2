@@ -16,6 +16,8 @@ const config = {
   geo: { apiKey: null, testIp: null }, push: { enabled: false, serviceAccountPath: '' },
   mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: false },
   files: { uploadPrefix: 'app/' }, publicBaseUrl: BASE,
+  // Sin llave: las páginas no tocan el almacenamiento de archivos ni el clima.
+  spaces: { endpoint: 'https://example.invalid', bucket: 'none', key: '', secret: '', deleteEnabled: false }, weather: { apiKey: null },
 };
 // La base es un objeto vacío: si alguna página la tocara, fallaría.
 const app = createApp({ logger: pino({ level: 'silent' }), db: {}, config });
@@ -50,7 +52,7 @@ for (const [name, path, es, en] of PAGES) {
     check(`${tag}: política de contenido con nonce propio`, Boolean(nonce) && html.includes(`<style nonce="${nonce}">`) && html.includes(`<script nonce="${nonce}">`));
     check(`${tag}: nada de eAuction ni de Stellis Solutions`, !/auction|subasta|dossier|Deepgram|Stellis Solutions|stelliscorp\.com/i.test(visible));
     check(`${tag}: correo de soporte de Gelfenstein Farm`, name === 'privacidad' || name === 'terminos' ? html.includes('support@gelfensteinfarm.com') : html.includes('<code>support@gelfensteinfarm.com</code>'));
-    if (name === 'privacidad' || name === 'terminos') check(`${tag}: borrador del 8-Dic`, html.includes(lang === 'es' ? 'Borrador del 8 de diciembre de 2026' : 'Draft of December 8, 2026'));
+    if (name === 'privacidad' || name === 'terminos') check(`${tag}: vigente desde el 13-Dic`, html.includes(lang === 'es' ? '13 de diciembre de 2026' : 'December 13, 2026') && !/draft for|draft of|borrador/i.test(visible));
     if (out) writeFileSync(`${out}/${name}_${lang}.html`, html);
   }
 }

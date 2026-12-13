@@ -5,7 +5,7 @@ import { brand, layout, storeBadges, type Lang } from './page.js';
 // La portada, la política de privacidad, los términos y cómo borrar la cuenta, como eAuction 2.0 (`infoPages.ts`).
 // Maqueta aprobada por Luis el 8-Dic-2026 (`docs/sesiones/maqueta_paginas_legales_entrega1_20261208.html`, con sus cinco
 // recomendaciones). Las mismas rutas del API 1. Los textos son los vigentes de eAuction del 7-Dic, cambiando solo lo que
-// eWorkout hace distinto (`docs/legal/CAMBIOS_TEXTOS_LEGALES_20261208.md`); salen como borrador hasta que Luis los lea.
+// eWorkout hace distinto (`docs/legal/CAMBIOS_TEXTOS_LEGALES_20261208.md`); vigentes desde el 13-Dic-2026 (Luis).
 
 export type LegalDoc = 'privacy' | 'terms';
 type Legal = { date: string | null; status?: 'draft'; sections: { id: string; title: string; blocks: { type: 'h3' | 'p'; html: string }[] }[] };

@@ -43,7 +43,7 @@ describe('public info pages', () => {
     expect(html).toContain('data-copy=');
   });
 
-  it('serves the full legal texts, with every section in the table of contents, as a draft for now', () => {
+  it('serves the full legal texts, with every section in the table of contents, in effect since December 13', () => {
     for (const [doc, sections] of [['privacy', 20], ['terms', 22]] as const) {
       for (const lang of ['en', 'es'] as const) {
         const data = json(`${doc}.${lang}`);
@@ -54,10 +54,10 @@ describe('public info pages', () => {
           expect(html).toContain(`<section id="${section.id}">`);
         }
       }
-      // Borrador hasta que Luis lea el texto completo (recomendación 5, 8-Dic-2026).
-      expect(pages[doc]('en')).toContain('Draft for legal review');
-      expect(pages[doc]('en')).toContain('Draft of December 8, 2026');
-      expect(pages[doc]('es')).toContain('Borrador del 8 de diciembre de 2026');
+      // Vigentes desde el 13-Dic-2026 (Luis): ninguna página puede volver a decir que es un borrador.
+      expect(pages[doc]('en')).toContain(doc === 'privacy' ? 'Effective date: December 13, 2026' : 'Last updated: December 13, 2026');
+      expect(pages[doc]('es')).toContain(doc === 'privacy' ? 'Vigente desde el 13 de diciembre de 2026' : 'Última actualización: 13 de diciembre de 2026');
+      for (const lang of ['en', 'es'] as const) expect(pages[doc](lang)).not.toMatch(/draft for|draft of|borrador/i);
     }
   });
 
