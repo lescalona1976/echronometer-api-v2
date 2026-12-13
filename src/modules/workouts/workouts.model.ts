@@ -153,7 +153,19 @@ export interface WorkoutsStore {
 // 4.2, el aviso al crear o al ejecutar un agendado (API 1: fcm.service.js, droplet).
 export type NoticeKind = 'scheduled' | 'executed';
 export type PushTarget = { token: string; unread: number };
-export type NoticeSubject = { idWorkout: string; date: string; idHorse: string; horseName: string | null; media: unknown; actorName: string };
+export type NoticeSubject = { idWorkout: string; date: string; utcOffset: number | null; idHorse: string; horseName: string | null; media: unknown; actorName: string };
+
+// ¿Ya no es noticia? (Luis, 12-Dic; 360_DATOS_231, decisión 2.) Uno hecho hace más de 24 horas, o un agendado cuya hora ya pasó:
+// lo que sube tarde, por días sin señal o al importar lo de la 2.3.1, se guarda sin avisar. La hora es la del trabajo con su
+// desfase (04 § 7.5); sin él, la zona de la base (EST), como la ventana. Sin una fecha legible, avisa como siempre.
+const NOTICE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const DB_UTC_OFFSET = -300;
+export function isOldNews(kind: NoticeKind, subject: Pick<NoticeSubject, 'date' | 'utcOffset'>, nowMs: number): boolean {
+  const wall = Date.parse(`${subject.date}Z`);
+  if (Number.isNaN(wall)) return false;
+  const age = nowMs - (wall - (subject.utcOffset ?? DB_UTC_OFFSET) * 60_000);
+  return kind === 'scheduled' ? age >= 0 : age > NOTICE_MAX_AGE_MS;
+}
 
 // El título, el cuerpo y el `payload` del API 1, palabra por palabra: la 2.3.1 lee `typeElement`, `workoutId`, `idHorse` y
 // `horseName` (main.dart:431-562). La fecha, M/D/YYYY como `toLocaleDateString()` en el droplet, pero de la hora del teléfono.

@@ -486,7 +486,7 @@ export class WorkoutsRepository implements WorkoutsStore {
   // 4.2, el aviso. El trabajo con su caballo y el nombre de quien lo hizo (API 1: getUserInfo y getHorseName).
   async noticeSubject(idActor: string, idWorkout: string): Promise<NoticeSubject | null> {
     const [rows] = await this.db.query<RowDataPacket[]>(
-      `SELECT w.id, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, IF(h.id IS NULL, '', h.id) AS idHorse, h.name AS horseName, w.media,
+      `SELECT w.id, DATE_FORMAT(w.date, '%Y-%m-%dT%H:%i:%s') AS date, w.utcOffset, IF(h.id IS NULL, '', h.id) AS idHorse, h.name AS horseName, w.media,
               TRIM(CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, ''))) AS actorName
          FROM workout w
          LEFT JOIN horse h ON h.id = w.idHorse AND w.idHorse NOT IN ('', '${ZERO_HORSE}')
@@ -499,6 +499,7 @@ export class WorkoutsRepository implements WorkoutsStore {
     return {
       idWorkout: String(row.id),
       date: String(row.date ?? ''),
+      utcOffset: row.utcOffset === null || row.utcOffset === undefined ? null : Number(row.utcOffset),
       idHorse: String(row.idHorse ?? ''),
       horseName: row.horseName === null || row.horseName === undefined ? null : String(row.horseName),
       media: row.media,

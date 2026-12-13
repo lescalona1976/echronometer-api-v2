@@ -5,6 +5,7 @@ import {
   ZERO_HORSE,
   canEditWorkout,
   clock,
+  isOldNews,
   lapInserts,
   lapSpeedMph,
   mediaView,
@@ -536,9 +537,27 @@ describe('the notice on create (4.2, API 1 fcm.service)', () => {
     ]);
   });
 
+  it('stays quiet about old news: done over 24 hours ago, or scheduled for a time already past', () => {
+    const at = (iso: string) => Date.parse(iso);
+    // Costa Rica: las 6:42 del lugar son las 12:42 UTC.
+    const place = { date: '2026-12-08T06:42:00', utcOffset: -360 };
+    expect(isOldNews('executed', place, at('2026-12-08T12:43:00Z'))).toBe(false);
+    expect(isOldNews('executed', place, at('2026-12-09T12:42:00Z'))).toBe(false);
+    expect(isOldNews('executed', place, at('2026-12-09T12:42:01Z'))).toBe(true);
+    expect(isOldNews('scheduled', place, at('2026-12-08T12:41:59Z'))).toBe(false);
+    expect(isOldNews('scheduled', place, at('2026-12-08T12:42:00Z'))).toBe(true);
+    // Sin desfase (los de la 2.3.1), la zona de la base: −300. Un desfase 0 es un desfase.
+    expect(isOldNews('scheduled', { ...place, utcOffset: null }, at('2026-12-08T11:41:59Z'))).toBe(false);
+    expect(isOldNews('scheduled', { ...place, utcOffset: null }, at('2026-12-08T11:42:00Z'))).toBe(true);
+    expect(isOldNews('scheduled', { ...place, utcOffset: 0 }, at('2026-12-08T06:42:00Z'))).toBe(true);
+    // Un reloj adelantado no calla el aviso, ni una fecha que no se lee.
+    expect(isOldNews('executed', place, at('2026-12-01T00:00:00Z'))).toBe(false);
+    expect(isOldNews('executed', { date: '', utcOffset: null }, at('2026-12-08T12:00:00Z'))).toBe(false);
+  });
+
   it('keeps the API 1 words, and its image is the first public photo', () => {
     const subject = {
-      idWorkout: 'w1', date: '2026-02-11T15:10:35', idHorse: 'h1', horseName: 'Cachimaguire', actorName: 'Ana Cert',
+      idWorkout: 'w1', date: '2026-02-11T15:10:35', utcOffset: null, idHorse: 'h1', horseName: 'Cachimaguire', actorName: 'Ana Cert',
       media: [
         { filename: 'https://x.invalid/private.jpg', type: 'image/jpeg', audience: 'private' },
         { filename: 'x.invalid/v.mp4', type: 'video/mp4' },

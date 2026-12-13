@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import type { PushSender } from '../../shared/push.js';
-import { noticeContent, type NoticeKind, type WorkoutsStore } from './workouts.model.js';
+import { isOldNews, noticeContent, type NoticeKind, type WorkoutsStore } from './workouts.model.js';
 
 export interface WorkoutNoticeSink {
   // Nunca falla ni hace esperar: el trabajo ya quedó guardado.
@@ -16,6 +16,7 @@ export class WorkoutNotices implements WorkoutNoticeSink {
     private readonly store: WorkoutsStore,
     private readonly push: PushSender,
     private readonly logger: Logger,
+    private readonly now: () => number = Date.now,
   ) {}
 
   created(idActor: string, idWorkout: string, kind: NoticeKind): void {
@@ -28,6 +29,8 @@ export class WorkoutNotices implements WorkoutNoticeSink {
   async deliver(idActor: string, idWorkout: string, kind: NoticeKind): Promise<{ recipients: number; sent: number; failed: number }> {
     const [subject, recipients] = await Promise.all([this.store.noticeSubject(idActor, idWorkout), this.store.noticeRecipients(idActor, idWorkout)]);
     if (!subject || recipients.length === 0) return { recipients: 0, sent: 0, failed: 0 };
+    // Ni fila en la bandeja ni push (Luis, 12-Dic).
+    if (isOldNews(kind, subject, this.now())) return { recipients: 0, sent: 0, failed: 0 };
     const content = noticeContent(kind, subject, idActor);
     // Un id por aviso, en las filas y en el push (08-AVISOS, § 4). El `payload` guardado no cambia: la 2.3.1 lo lee igual.
     const idNotification = `notif_${randomUUID()}`;

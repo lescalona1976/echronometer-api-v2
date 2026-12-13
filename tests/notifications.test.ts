@@ -238,7 +238,7 @@ describe('the workout notice carries its idNotification (08-AVISOS, § 4)', () =
   it('one id for every recipient row, and the same in the push data', async () => {
     const saved: unknown[][] = [];
     const sent: PushNotice[] = [];
-    const subject: NoticeSubject = { idWorkout: 'w1', date: '2026-12-11T09:20:00', idHorse: 'h1', horseName: 'Luna Tormenta', media: null, actorName: 'Karla Mora' };
+    const subject: NoticeSubject = { idWorkout: 'w1', date: '2026-12-11T09:20:00', utcOffset: -360, idHorse: 'h1', horseName: 'Luna Tormenta', media: null, actorName: 'Karla Mora' };
     const store = {
       noticeSubject: async () => subject,
       noticeRecipients: async () => ['u2', 'u3'],
@@ -246,12 +246,17 @@ describe('the workout notice carries its idNotification (08-AVISOS, § 4)', () =
       pushTargets: async () => [{ token: 'fid_aaaaaaaaaaaaaaaaaa', unread: 2 }],
     } as unknown as WorkoutsStore;
     const push: PushSender = { send: async (_tokens, notice) => (sent.push(notice), { sent: 1, failed: 0 }) };
-    await new WorkoutNotices(store, push, logger).deliver('u1', 'w1', 'executed');
+    await new WorkoutNotices(store, push, logger, () => Date.parse('2026-12-11T15:30:00Z')).deliver('u1', 'w1', 'executed');
     const [idUsers, idNotification, , , payload] = saved[0]!;
     expect(idUsers).toEqual(['u2', 'u3']);
     expect(idNotification).toMatch(/^notif_[0-9a-f-]{36}$/);
     expect(sent[0]!.data.idNotification).toBe(idNotification);
     // El payload guardado no cambia: la 2.3.1 lo lee igual.
     expect(JSON.parse(payload as string)).not.toHaveProperty('idNotification');
+
+    // Tres días después, lo mismo ya no es noticia: ni fila ni push (Luis, 12-Dic).
+    const late = await new WorkoutNotices(store, push, logger, () => Date.parse('2026-12-14T15:30:00Z')).deliver('u1', 'w1', 'executed');
+    expect(late).toEqual({ recipients: 0, sent: 0, failed: 0 });
+    expect([saved.length, sent.length]).toEqual([1, 1]);
   });
 });

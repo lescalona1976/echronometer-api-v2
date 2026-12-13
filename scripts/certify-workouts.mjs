@@ -109,6 +109,7 @@ async function grant(idUser, idHorse, accessType, firstDaysAgo, changedDaysAgo =
 }
 // La fecha del trabajo en la hora de la base, como la mandaría un teléfono en la misma zona.
 const daysAgo = async (days) => (await one("SELECT DATE_FORMAT(NOW() - INTERVAL ? DAY, '%Y-%m-%dT%H:%i:%s') AS d", [days])).d;
+const hoursAgo = async (hours) => (await one("SELECT DATE_FORMAT(NOW() - INTERVAL ? HOUR, '%Y-%m-%dT%H:%i:%s') AS d", [hours])).d;
 // Toda la bajada de un usuario: sigue el cursor hasta el final.
 async function syncAll(token, cursor = null) {
   const changes = [];
@@ -235,7 +236,10 @@ try {
   record('4.2 crear', 'una distancia que no existe', '400 VALIDATION_FAILED', await call('PUT', `/workouts/${wid()}`, await NEW(1, { distance: '03 Furlongs Plus' }), T.token));
   record('4.5 borrar', 'la raya: su creador lo borra', '200', await call('DELETE', `/workouts/${WR}`, undefined, T.token));
   const W2 = wid();
-  record('4.2 crear', 'el Owner crea uno de ayer', '201', await call('PUT', `/workouts/${W2}`, await NEW(1), O.token));
+  // De hace 20 horas: dentro de las 24 en que un trabajo hecho todavía avisa.
+  const bodyW2 = await NEW(1, { date: await hoursAgo(20) });
+  record('4.2 crear', 'el Owner crea uno de hace 20 horas', '201', await call('PUT', `/workouts/${W2}`, bodyW2, O.token));
+  record('4.2 crear', 'el reintento del de hace 20 horas', '200', await call('PUT', `/workouts/${W2}`, bodyW2, O.token));
   const W3 = wid();
   record('4.2 crear', 'el Trainer crea uno sin caballo', '201', await call('PUT', `/workouts/${W3}`, await NEW(1, { idHorse: null }), T.token));
   const W6 = wid();
@@ -245,10 +249,39 @@ try {
   await settle();
 
   // 4.2 El aviso (API 1: fcm.service.js). A quien ve el trabajo, menos a quien lo hizo; el API 1 avisaba a todo el caballo.
-  check('4.2 aviso', 'ejecutado de hace 30 días (Trainer): Owner, el otro Trainer y el bloqueado, que lo ve; el Guest no', 'new_workout:B,O,T2', await noticesOf(W1));
-  check('4.2 aviso', 'el reintento del alta no avisa otra vez', 3, await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [W1]));
-  check('4.2 aviso', 'ejecutado de ayer (Owner): los Trainers y el Guest; el bloqueado no', 'new_workout:G,T,T2', await noticesOf(W2));
-  check('4.2 aviso', 'el push del de ayer va a los tokens de esos tres', 'G,T,T2', pushedTo(W2, 'new_workout'));
+  check('4.2 aviso', 'lo ven, del de hace 30 días (Trainer): Owner, el otro Trainer y el bloqueado; el Guest no', 'B,O,T2', (await new WorkoutsRepository(db).noticeRecipients(T.id, W1)).map((id) => label.get(id)).sort().join(','));
+  check('4.2 aviso', 'el reintento del alta no avisa otra vez', 3, await total("SELECT COUNT(*) FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ?", [W2]));
+  // Lo viejo no avisa (Luis, 12-Dic; 360_DATOS_231, decisión 2): ni fila en la bandeja ni push. El trabajo se guarda igual.
+  const quiet = async (id) => `${await noticesOf(id)} ${pushes.filter((item) => item.notice.data.workoutId === id).length} ${await total('SELECT COUNT(*) FROM workout WHERE id = ?', [id])}`;
+  check('4.2 viejos', 'ejecutado de hace 30 días: guardado, sin aviso ni push', 'ninguno 0 1', await quiet(W1));
+  check('4.2 viejos', 'ejecutado de hace 20 días: igual', 'ninguno 0 1', await quiet(W6));
+  const old = async (name, user, body) => {
+    const id = wid();
+    record('4.2 viejos', name, '201', await call('PUT', `/workouts/${id}`, body, user.token));
+    await settle();
+    return id;
+  };
+  const V1 = await old('ejecutado de hace 25 horas', T, await NEW(0, { date: await hoursAgo(25) }));
+  check('4.2 viejos', 'hace 25 horas: no avisa', 'ninguno 0 1', await quiet(V1));
+  // La misma hora de reloj cae de un lado u otro según su desfase: a las −300 de la base, 20 horas; en Londres (0), 25.
+  const V2 = await old('la misma hora de reloj del de hace 20 horas, en Londres', T, await NEW(0, { date: await hoursAgo(20), utcOffset: 0 }));
+  check('4.2 viejos', 'cuenta la hora del lugar: no avisa', 'ninguno 0 1', await quiet(V2));
+  const V3 = await old('ejecutado hace 23 horas en California (−480)', T, await NEW(0, { date: await hoursAgo(26), utcOffset: -480 }));
+  check('4.2 viejos', 'California, 23 horas: avisa', 'new_workout:G,O,T2', await noticesOf(V3));
+  const SCHEDULED = { baseVersion: 0, idHorse: H, isCalendar: 1, utcOffset: -300 };
+  const V4 = await old('un agendado cuya hora ya pasó hace 1 hora', T, { ...SCHEDULED, date: await hoursAgo(1) });
+  check('4.2 viejos', 'el agendado vencido no avisa', 'ninguno 0 1', await quiet(V4));
+  const V5 = await old('un agendado para dentro de 1 hora', T, { ...SCHEDULED, date: await hoursAgo(-1) });
+  check('4.2 viejos', 'el agendado que viene avisa', 'schedule_workout:G,O,T2', await noticesOf(V5));
+  const versionOf = async (id) => (await one('SELECT version FROM workout WHERE id = ?', [id])).version;
+  record('4.2 viejos', 'el vencido se cronometra ahora', '200', await call('PUT', `/workouts/${V4}`, { baseVersion: await versionOf(V4), isCalendar: 0, date: await hoursAgo(0), utcOffset: -300, laps: LAPS }, T.token));
+  record('4.2 viejos', 'el otro se cronometró hace 3 días y sube hoy', '200', await call('PUT', `/workouts/${V5}`, { baseVersion: await versionOf(V5), isCalendar: 0, date: await hoursAgo(72), utcOffset: -300, laps: LAPS }, T.token));
+  await settle();
+  check('4.2 viejos', 'cronometrado ahora: avisa', 'new_workout:G,O,T2', await noticesOf(V4));
+  check('4.2 viejos', 'cronometrado hace 3 días: solo queda el aviso de cuando se agendó', 'schedule_workout:G,O,T2', await noticesOf(V5));
+  for (const id of [V1, V2, V3, V4, V5]) record('4.2 viejos', 'su creador lo borra', '200', await call('DELETE', `/workouts/${id}`, undefined, T.token));
+  check('4.2 aviso', 'ejecutado de hace 20 horas (Owner): los Trainers y el Guest; el bloqueado no', 'new_workout:G,T,T2', await noticesOf(W2));
+  check('4.2 aviso', 'el push de ese va a los tokens de esos tres', 'G,T,T2', pushedTo(W2, 'new_workout'));
   check('4.2 aviso', 'sin caballo: a nadie', 'ninguno', await noticesOf(W3));
   const dateW2 = (await one("SELECT DATE_FORMAT(date, '%c/%e/%Y') AS d FROM workout WHERE id = ?", [W2])).d;
   const rowW2 = await one("SELECT title, body, payload FROM notification WHERE JSON_UNQUOTE(payload->'$.workoutId') = ? LIMIT 1", [W2]);
