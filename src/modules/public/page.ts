@@ -4,7 +4,7 @@ import { escapeHtml } from '../../shared/html.js';
 
 // El marco de las páginas web públicas del API 2.0, con el molde de eAuction 2.0 (`sharePage.ts`, aprobado el 9-Nov-2026)
 // y la marca y el dorado de eWorkout (maqueta de las páginas legales, aprobada por Luis el 8-Dic-2026). Lo usan la portada,
-// los textos legales y cómo borrar la cuenta; después, la página del enlace de un trabajo (`/w/`).
+// los textos legales, cómo borrar la cuenta y la página del enlace de un trabajo (`/w/`).
 
 export type Lang = 'es' | 'en';
 
@@ -23,7 +23,7 @@ const TAGLINE = { es: 'Cronómetro de trabajos de caballos', en: 'Horse workout 
 
 // El logo y las insignias van incrustados: la política de la página no deja cargar imágenes de otros sitios.
 const assets = new Map<string, string>();
-function asset(name: string, type: string): string {
+export function asset(name: string, type: string): string {
   let data = assets.get(name);
   if (!data) {
     data = `data:${type};base64,${readFileSync(new URL(`../../../assets/${name}`, import.meta.url)).toString('base64')}`;
@@ -32,6 +32,8 @@ function asset(name: string, type: string): string {
   return data;
 }
 export const logoData = () => asset('page-logo.png', 'image/png');
+// El mismo logo como archivo: WhatsApp no acepta una imagen incrustada en la vista previa.
+export const logoFile = () => Buffer.from(logoData().split(',')[1] ?? '', 'base64');
 
 // Las insignias oficiales: Apple solo publica hoy la de inglés; Google, la de cada idioma.
 export function storeBadges(lang: Lang): string {
@@ -45,13 +47,15 @@ export function brand(lang: Lang): string {
   return `<div class="brand"><img src="${logoData()}" alt="EquiTime Chronometer" width="64" height="64"><div><b>EQUITIME CHRONOMETER</b><span>${TAGLINE[lang]}</span></div></div>`;
 }
 
-// Solo sus estilos y su script (con nonce), las fuentes de Google y las imágenes incrustadas. Ni marcos ni formularios.
-export function pageSecurityPolicy(nonce: string): string {
+// Solo sus estilos y su script (con nonce), las fuentes de Google y las imágenes incrustadas. Ni marcos ni formularios. La página de
+// un trabajo suma las fotos, los videos y los audios de nuestro bucket (`mediaOrigin`), y de ningún otro sitio.
+export function pageSecurityPolicy(nonce: string, mediaOrigin = ''): string {
   return [
     "default-src 'none'",
     `style-src 'nonce-${nonce}' https://fonts.googleapis.com`,
     'font-src https://fonts.gstatic.com',
-    'img-src data:',
+    `img-src data:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
+    ...(mediaOrigin ? [`media-src ${mediaOrigin}`] : []),
     `script-src 'nonce-${nonce}'`,
     "base-uri 'none'",
     "form-action 'none'",
@@ -59,8 +63,8 @@ export function pageSecurityPolicy(nonce: string): string {
   ].join('; ');
 }
 
-// `styles`: lo propio de cada página, sobre el mismo marco.
-export function layout(lang: Lang, title: string, body: string, nonce: string, styles = ''): string {
+// Lo propio de cada página, sobre el mismo marco: sus estilos, sus etiquetas de cabecera y su script.
+export function layout(lang: Lang, title: string, body: string, nonce: string, styles = '', extra: { head?: string; script?: string } = {}): string {
   return `<!doctype html>
 <html lang="${lang}">
 <head>
@@ -70,25 +74,25 @@ export function layout(lang: Lang, title: string, body: string, nonce: string, s
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/png" href="${logoData()}">
 <link rel="apple-touch-icon" href="${logoData()}">
-<title>${escapeHtml(title)} · EquiTime Chronometer</title>
+${extra.head ?? ''}<title>${escapeHtml(title)} · EquiTime Chronometer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Libre+Franklin:wght@400;500;600&display=swap">
 <style nonce="${nonce}">${STYLES}${styles}</style>
 </head>
 <body><div class="page">${body}</div>
-<script nonce="${nonce}">${SCRIPT}</script>
+<script nonce="${nonce}">${SCRIPT}${extra.script ?? ''}</script>
 </body>
 </html>`;
 }
 
 // Su propia política de contenido (la de helmet no deja estilos ni scripts en línea), sin caché, sin indexar y sin referer.
-export function sendPage(res: Response, status: number, html: string, nonce: string): void {
+export function sendPage(res: Response, status: number, html: string, nonce: string, mediaOrigin = ''): void {
   res
     .status(status)
     .set({
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': pageSecurityPolicy(nonce),
+      'Content-Security-Policy': pageSecurityPolicy(nonce, mediaOrigin),
       'Cache-Control': 'no-store',
       'X-Robots-Tag': 'noindex, nofollow',
       'Referrer-Policy': 'no-referrer',

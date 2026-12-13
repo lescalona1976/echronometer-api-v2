@@ -17,7 +17,7 @@ const config = {
   mail: { enabled: false, host: '', port: 465, user: '', password: '', from: '', signupBcc: '', supportBcc: '', logCodes: false },
   files: { uploadPrefix: 'app/' }, publicBaseUrl: BASE,
   // Sin llave: las páginas no tocan el almacenamiento de archivos ni el clima.
-  spaces: { endpoint: 'https://example.invalid', bucket: 'none', key: '', secret: '', deleteEnabled: false }, weather: { apiKey: null },
+  spaces: { endpoint: 'https://example.invalid', bucket: 'none', key: '', secret: '', deleteEnabled: false, publicOrigin: 'https://none.example.invalid' }, weather: { apiKey: null },
 };
 // La base es un objeto vacío: si alguna página la tocara, fallaría.
 const app = createApp({ logger: pino({ level: 'silent' }), db: {}, config });
@@ -58,6 +58,13 @@ for (const [name, path, es, en] of PAGES) {
 }
 const missing = await request(app).get('/nothing-here');
 check('lo desconocido sigue respondiendo el 404 de siempre', missing.status === 404 && missing.body?.error?.code === 'NOT_FOUND');
+// El enlace de un trabajo con un código mal copiado no toca la base; el de verdad se certifica en certify-workouts.mjs.
+for (const [lang, text] of [['es', 'No encontramos este trabajo'], ['en', 'We couldn&#39;t find this workout']]) {
+  const res = await request(app).get('/w/ejemplo').set('Accept-Language', lang);
+  check(`/w/ejemplo ${lang}: 404 con su página`, res.status === 404 && res.text.replace(/'/g, '&#39;').includes(text));
+}
+const logo = await request(app).get('/share-logo.png');
+check('/share-logo.png: el logo de la vista previa', logo.status === 200 && logo.headers['content-type'] === 'image/png' && logo.body.length > 1000);
 const health = await request(app).get('/health');
 check('/health sigue igual', health.status === 200);
 

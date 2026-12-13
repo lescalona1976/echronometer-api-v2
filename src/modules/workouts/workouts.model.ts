@@ -1,5 +1,6 @@
 // Los tipos, las reglas y las vistas del tramo de Trabajos (04-TRABAJOS, secciones 3, 4 y 7.4). Sin base y sin HTTP: los usan
 // el servicio, el repositorio y los dobles de las pruebas.
+import { publicFiles } from '../../shared/mediaFiles.js';
 import { isBlocked, type MediaUpdate } from '../horses/horses.model.js';
 
 // Los valores del API actual (workout.controller.js, líneas 53-66). Los tipos son los de la 2.3.1 (Luis, 8-Dic).
@@ -224,18 +225,25 @@ export type ShareLinkRow = {
 // La vista pública (sin sesión) de un trabajo compartido. Básico, siempre: el caballo, la fecha, la distancia, el tiempo y los
 // lapsos. «Más información», si se pidió: entrenador, jinete, tipo, hipódromo, pista y su estado (textos de la 2.3.1,
 // `basicInformationDetail` y `moreInformationDetail`). Archivos: solo los públicos, de los tipos elegidos. Nunca los comentarios
-// ni el clima, que la página del API 1 tampoco mostraba.
-export function publicShareView(context: WorkoutContext, options: ShareOptions, horse: Record<string, unknown> | null, sharedBy: { firstName: string; lastName: string }) {
+// ni el clima, que la página del API 1 tampoco mostraba. Los archivos salen con la dirección que abre el navegador, solo de nuestro
+// bucket (`mediaOrigin`).
+export type PublicShare = ReturnType<typeof publicShareView>;
+export function publicShareView(
+  context: WorkoutContext,
+  options: ShareOptions,
+  horse: Record<string, unknown> | null,
+  sharedBy: { firstName: string; lastName: string },
+  mediaOrigin: string,
+) {
   const w = context.workout;
-  const kinds = [options.photos ? 'image/' : null, options.videos ? 'video/' : null, options.audios ? 'audio/' : null].filter((kind): kind is string => kind !== null);
-  const media = mediaList(w.media)
-    .filter((item) => audienceOf(item) === 'public' && kinds.some((kind) => String(item.type ?? '').startsWith(kind)))
-    .map((item) => ({ url: item.filename, type: item.type, uploadedAt: item.uploadedAt ?? null }));
+  const wanted = { photo: options.photos, video: options.videos, audio: options.audios };
+  const media = publicFiles(mediaList(w.media).filter((item) => audienceOf(item) === 'public'), mediaOrigin).filter((file) => wanted[file.kind]);
   return {
     workout: {
       id: w.id,
       date: w.date,
       distance: w.distance,
+      actualDistanceFurlongs: w.actualDistanceFurlongs,
       workoutTime: w.workoutTime,
       ...(options.details
         ? { trainer: w.trainer, jockey: w.jockey, workoutType: w.workoutType, racecourse: w.racecourse, surface: w.surface, trackCondition: w.trackCondition }

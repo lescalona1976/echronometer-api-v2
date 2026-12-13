@@ -35,6 +35,8 @@ export type WorkoutsOptions = {
   // La llave del código de los enlaces (4.7) y la raíz pública donde se abren.
   shareSecret?: string;
   publicBaseUrl?: string;
+  // El bucket de donde salen los archivos del enlace.
+  mediaOrigin?: string;
   newId?: () => string;
 };
 
@@ -216,7 +218,7 @@ export class WorkoutsService implements ChangeSource {
     if (!context.visible || blockedIn(context) || !canEditWorkout(context, link.idUser)) throw notFound();
     const horse = context.horseless ? null : await this.store.publicHorse(context.workout.idHorse);
     const options = { photos: link.sharePhoto === 1, videos: link.shareVideo === 1, audios: link.shareAudio === 1, details: link.shareMoreI === 1 };
-    return publicShareView(context, options, horse, { firstName: sharer.firstName, lastName: sharer.lastName });
+    return publicShareView(context, options, horse, { firstName: sharer.firstName, lastName: sharer.lastName }, this.options.mediaOrigin ?? '');
   }
 
   // 128 bits de un HMAC: el mismo enlace sin guardar el código en claro (04, 4.7). La base guarda solo su huella.

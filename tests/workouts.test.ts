@@ -650,11 +650,11 @@ describe('share links (4.7)', () => {
         { filename: 'https://x.invalid/a.m4a', type: 'audio/mp4' },
       ],
     });
-    const basic = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: false, audios: false, details: false }, null, { firstName: 'A', lastName: 'B' });
+    const basic = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: false, audios: false, details: false }, null, { firstName: 'A', lastName: 'B' }, 'https://x.invalid');
     expect(basic.media.map((item) => item.url)).toEqual(['https://x.invalid/p.jpg']);
     expect('trainer' in basic.workout).toBe(false);
     expect('comments' in basic.workout).toBe(false);
-    const full = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: true, audios: true, details: true }, null, { firstName: 'A', lastName: 'B' });
+    const full = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: true, audios: true, details: true }, null, { firstName: 'A', lastName: 'B' }, 'https://x.invalid');
     expect(full.media).toHaveLength(3);
     expect(full.workout.trainer).toBe('T');
   });

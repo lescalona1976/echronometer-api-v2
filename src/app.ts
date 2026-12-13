@@ -151,6 +151,7 @@ export function createApp({
     notices: workoutNotices,
     shareSecret: config.jwt.secret,
     publicBaseUrl: config.publicBaseUrl,
+    mediaOrigin: config.spaces.publicOrigin,
   });
   const horsesRepository = new HorsesRepository(db);
   const horses = {
@@ -174,8 +175,8 @@ export function createApp({
   app.use('/weather', weatherRoutes(requireAuth, new WeatherService(weather ?? new OpenWeatherProvider(config.weather.apiKey, logger), repository)));
   // La bandeja de avisos (08-AVISOS), el centro de eAuction 2.0.
   app.use('/notifications', notificationRoutes(requireAuth, new NotificationsService(new NotificationsRepository(db), repository)));
-  // La portada, la privacidad, los términos y cómo borrar la cuenta (Luis, 8-Dic-2026), como eAuction.
-  app.use(publicRoutes(config.publicBaseUrl));
+  // La portada, la privacidad, los términos, cómo borrar la cuenta (Luis, 8-Dic-2026) y el enlace de un trabajo (13-Dic), como eAuction.
+  app.use(publicRoutes(config.publicBaseUrl, { shares: workoutsService, mediaOrigin: config.spaces.publicOrigin }));
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

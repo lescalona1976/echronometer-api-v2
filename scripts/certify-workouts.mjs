@@ -309,8 +309,8 @@ try {
 
   // 4.2 Editar.
   const cur = async (id) => (await one('SELECT version FROM workout WHERE id = ?', [id])).version;
-  await db.query(`UPDATE workout SET media = JSON_ARRAY(JSON_OBJECT('filename', 'https://example.invalid/a.jpg', 'type', 'image/jpeg', 'visibility', 'public', 'uploadedAt', '2026-12-08T10:00:00.000Z', 'uploadedBy', ?),
-     JSON_OBJECT('filename', 'https://example.invalid/p.m4a', 'type', 'audio/mp4', 'visibility', 'additional', 'audience', 'private', 'uploadedAt', '2026-12-09T10:00:00.000Z', 'uploadedBy', ?)) WHERE id = ?`, [T.id, T.id, W1]);
+  await db.query(`UPDATE workout SET media = JSON_ARRAY(JSON_OBJECT('filename', 'cert-a.jpg', 'type', 'image/jpeg', 'visibility', 'public', 'uploadedAt', '2026-12-08T10:00:00.000Z', 'uploadedBy', ?),
+     JSON_OBJECT('filename', 'cert-p.m4a', 'type', 'audio/mp4', 'visibility', 'additional', 'audience', 'private', 'uploadedAt', '2026-12-09T10:00:00.000Z', 'uploadedBy', ?)) WHERE id = ?`, [T.id, T.id, W1]);
   const e1 = record('4.2 editar', 'el Owner edita el del Trainer', '200', await call('PUT', `/workouts/${W1}`, { baseVersion: await cur(W1), trainer: 'Editado por el Owner' }, O.token));
   check('4.2 editar', 'editar sin `media` no borra los archivos (el API 1 los borraba)', 2, (await one('SELECT JSON_LENGTH(media) AS n FROM workout WHERE id = ?', [W1])).n);
   check('4.2 editar', 'el Owner ve el archivo privado del Trainer', 2, e1.body.workout?.media?.length);
@@ -504,7 +504,7 @@ try {
   const pub = record('4.7 público', 'se abre sin sesión', '200', await call('GET', `/share-links/workout/${shareCode}`));
   check('4.7 público', 'sin caché ni indexado', 'no-store noindex, nofollow', `${pub.headers?.get('cache-control')} ${pub.headers?.get('x-robots-tag')}`);
   check('4.7 público', 'lapsos, caballo y quién lo comparte', `3 Cert ${run} trainer`, `${pub.body.laps?.length} ${pub.body.horse?.name} ${pub.body.sharedBy?.firstName}`);
-  check('4.7 público', 'solo el archivo público: el audio privado no sale', 'https://example.invalid/a.jpg', (pub.body.media ?? []).map((item) => item.url).join(','));
+  check('4.7 público', 'solo el archivo público, con su dirección completa: el audio privado no sale', `${config.spaces.publicOrigin}/cert-a.jpg`, (pub.body.media ?? []).map((item) => item.url).join(','));
   check('4.7 público', 'con «Más información»: entrenador; nunca comentarios ni correo', 'Editado por el Owner false false', `${pub.body.workout?.trainer} ${'comments' in (pub.body.workout ?? {})} ${'email' in (pub.body.sharedBy ?? {})}`);
   record('4.7 público', 'un código que no existe', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${'A'.repeat(22)}`));
   record('4.7 público', 'un código mal formado', '400 VALIDATION_FAILED', await call('GET', '/share-links/workout/abc'));
@@ -513,6 +513,25 @@ try {
   record('4.7 público', 'si quien lo generó ya no puede compartirlo, el enlace muere (precedente: Caballos)', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${shareCode}`));
   await db.query("UPDATE userhorse SET accessType = 'Trainer' WHERE idUser = ? AND idHorse = ?", [T.id, H]);
   record('4.7 público', 'y vuelve con su permiso', '200', await call('GET', `/share-links/workout/${shareCode}`));
+
+  // 05-PAGINAS § 7: la página del enlace, con el mismo código y sin sesión.
+  const web = async (code, lang = 'es-CR') => {
+    const response = await fetch(`${base}/w/${code}`, { headers: { 'accept-language': lang } });
+    const html = await response.text();
+    return { status: response.status, headers: response.headers, html, body: html };
+  };
+  const opened = record('página /w/', 'se abre sin sesión', '200', await web(shareCode));
+  const shown = opened.html.replace(/data:[^"]+/g, '');
+  check('página /w/', 'dice quién comparte y el caballo', 'true', shown.includes('te compartió un trabajo de Cert ') && shown.includes(run));
+  check('página /w/', 'sus 3 parciales, del último al primero', '3 2 1', [...shown.matchAll(/<tr[^>]*><td>(\d)/g)].map((match) => match[1]).join(' '));
+  check('página /w/', 'la foto pública sale y el audio privado no', 'true false', `${shown.includes(`<img src="${config.spaces.publicOrigin}/cert-a.jpg"`)} ${shown.includes('<audio')}`);
+  check('página /w/', 'ni correo ni comentarios', 'false false', `${shown.includes('@example.invalid')} ${/Nota del|antes de borrar/.test(shown)}`);
+  check('página /w/', 'sin caché, sin indexar y solo con archivos de nuestro bucket', 'no-store noindex, nofollow true', `${opened.headers.get('cache-control')} ${opened.headers.get('x-robots-tag')} ${(opened.headers.get('content-security-policy') ?? '').includes(`media-src ${config.spaces.publicOrigin};`)}`);
+  check('página /w/', 'en inglés si el teléfono no está en español', 'true', (await web(shareCode, 'en-US')).html.includes('shared a workout of Cert '));
+  for (const [name, code] of [['un código que no existe', 'A'.repeat(22)], ['un código mal copiado', 'abc']]) {
+    const missing = await web(code);
+    check('página /w/', `${name}: 404 con su página, sin decir por qué`, '404 true', `${missing.status} ${missing.html.includes('No encontramos este trabajo')}`);
+  }
 
   // 4.5 Borrar.
   record('4.5 borrar', 'el Guest borra', '403 FORBIDDEN', await call('DELETE', `/workouts/${W2}`, undefined, G.token));
@@ -533,6 +552,7 @@ try {
   check('4.5 borrar', 'al Owner le llega la baja del trabajo', 'workout', afterDel.find((change) => change.kind === 'removed' && change.idWorkout === W1)?.reason);
   check('4.5 borrar', 'y ninguna baja de caballo ni de acceso (la corrección de Caballos)', '0', afterDel.filter((change) => change.kind === 'removed' && (change.reason === 'access' || change.reason === 'horse')).length);
   record('4.7 público', 'el trabajo borrado ya no se abre', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${shareCode}`));
+  check('página /w/', 'el trabajo borrado: la misma página de «no encontramos»', '404 true', await web(shareCode).then((page) => `${page.status} ${page.html.includes('No encontramos este trabajo')}`));
   check('4.7 público', 'y sus enlaces se fueron con él', 0, await total('SELECT COUNT(*) FROM shareworkout WHERE idWorkout = ?', [W1]));
   check('4.5 borrar', 'el caballo sigue en la bajada completa del Owner', 'true', (await syncAll(O.token)).changes.some((change) => change.kind === 'horse' && change.id === H));
 
