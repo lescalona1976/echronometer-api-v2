@@ -84,6 +84,16 @@ fingerprint() { # $1 base, $2 archivo con las columnas
   done <"$2"
 }
 
+# Las 3 funciones de la base no declaran DETERMINISTIC y el servidor no deja crearlas con el binlog encendido. Como el 7-Dic
+# (echronometer_test_y_usuarios_v1.sh, paso load): el permiso se abre solo durante la carga y vuelve a su valor al salir, también
+# si falla. La copia no va al binlog.
+load_copy() (
+  trust=$(q 'SELECT @@GLOBAL.log_bin_trust_function_creators')
+  trap '"${CLIENT[@]}" -e "SET GLOBAL log_bin_trust_function_creators = $trust"; echo "log_bin_trust_function_creators: $(q "SELECT @@GLOBAL.log_bin_trust_function_creators") (antes $trust)"' EXIT
+  "${CLIENT[@]}" -e 'SET GLOBAL log_bin_trust_function_creators = 1'
+  { echo 'SET SESSION sql_log_bin = 0;'; gunzip -c "$BACKUP"; } | "${CLIENT[@]}" --database="$COPY"
+)
+
 # Una sentencia por vez, como test-db.mjs: se separan por «;» al final de la línea, sin los comentarios. MySQL 8 aplica cada ALTER
 # entero o no lo aplica; si la tabla está ocupada (1205), se repite esa misma sentencia y no queda nada a medias.
 apply_file() { # $1 base, $2 archivo, $3 nombre
@@ -211,7 +221,7 @@ rehearse)
   [ -s "$BACKUP" ] || stop "falta el respaldo de hoy: $BACKUP."
   "${CLIENT[@]}" -e "CREATE DATABASE $COPY CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
   start=$(seconds)
-  gunzip -c "$BACKUP" | "${CLIENT[@]}" --database="$COPY" || broken "no se cargó la copia."
+  load_copy || broken "no se cargó la copia."
   echo "Copia cargada en $(($(seconds) - start)) s."
   check_clean "$COPY"
   DB="$COPY"
