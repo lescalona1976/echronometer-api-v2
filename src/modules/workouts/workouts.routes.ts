@@ -59,13 +59,30 @@ export function workoutRoutes({ requireAuth, service }: WorkoutRouteDependencies
     res.status(result.status).json(result.body);
   });
 
+  // 4.7b: lo que recibí por enlaces y vale; y «Quitar de mi cuenta».
+  router.get('/received', async (_req, res) => {
+    res.json(await service.receivedList(me(res.locals)));
+  });
+
+  router.delete('/:id/received', validate(workoutParamsSchema, 'params'), async (_req, res) => {
+    res.json(await service.removeReceived(me(res.locals), workoutId(res.locals)));
+  });
+
   return router;
 }
 
 // 4.7, sin sesión: el trabajo compartido, en `/share-links/workout/:code`. Se monta antes que los enlaces de Caballos, que piden
 // sesión para todo `/share-links`. Sin caché ni indexado, como las páginas públicas de eAuction: el enlace es de quien lo recibe.
-export function workoutShareRoutes(service: WorkoutsService): Router {
+export function workoutShareRoutes(service: WorkoutsService, requireAuth: RequestHandler): Router {
   const router = Router();
+  const shareCode = (locals: Record<string, unknown>) => (locals.params as { code: string }).code;
+  // 4.7b, con sesión: qué pasaría al agregarlo, y agregarlo. Van antes que `/:code`, que no pide sesión.
+  router.get('/:code/me', requireAuth, validate(shareCodeParamsSchema, 'params'), async (_req, res) => {
+    res.set('Cache-Control', 'no-store').json(await service.receivePreview(me(res.locals), shareCode(res.locals)));
+  });
+  router.post('/:code/accept', requireAuth, validate(shareCodeParamsSchema, 'params'), async (_req, res) => {
+    res.json(await service.receiveAccept(me(res.locals), shareCode(res.locals)));
+  });
   router.get('/:code', validate(shareCodeParamsSchema, 'params'), async (_req, res) => {
     const view = await service.publicShare((res.locals.params as { code: string }).code);
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' }).json(view);

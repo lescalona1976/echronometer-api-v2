@@ -10,6 +10,7 @@ import {
   type Marks,
   type NoticeSubject,
   type PushTarget,
+  type ReceivedRow,
   type ShareLinkRow,
   type WorkoutChangeRow,
   type WorkoutContext,
@@ -446,6 +447,8 @@ export class WorkoutsRepository implements WorkoutsStore {
           WHERE w.id = ? AND viewers.idUser <> ''`,
         [idWorkout, idWorkout, idWorkout],
       );
+      // Lo recibido por sus enlaces (4.7b), antes que los enlaces.
+      await run('workout_received', 'DELETE FROM workout_received WHERE idWorkout = ?', [idWorkout]);
       await run('shareworkout', 'DELETE FROM shareworkout WHERE idWorkout = ?', [idWorkout]);
       await run('userhorseworkout', 'DELETE FROM userhorseworkout WHERE idWorkout = ?', [idWorkout]);
       await run('workout', 'DELETE FROM workout WHERE id = ?', [idWorkout]);
@@ -596,6 +599,47 @@ export class WorkoutsRepository implements WorkoutsStore {
       [idHorse],
     );
     return rows[0] ? { ...rows[0] } : null;
+  }
+
+  // 4.7b: solo las filas cuyo enlace sigue existiendo.
+  async receivedRows(idUser: string, idWorkout?: string): Promise<ReceivedRow[]> {
+    const [rows] = await this.db.query<RowDataPacket[]>(
+      `SELECT s.id, s.idUser, s.idWorkout, s.tokenHash, s.sharePhoto, s.shareVideo, s.shareAudio, s.shareMoreI,
+              DATE_FORMAT(s.registerDate, '%Y-%m-%dT%H:%i:%s') AS registerDate, r.isFavorite,
+              DATE_FORMAT(r.createdAt, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt
+         FROM workout_received r JOIN shareworkout s ON s.id = r.idShare
+        WHERE r.idUser = ?${idWorkout === undefined ? '' : ' AND r.idWorkout = ?'}
+        ORDER BY r.createdAt, s.id`,
+      idWorkout === undefined ? [idUser] : [idUser, idWorkout],
+    );
+    return rows.map((row) => ({
+      link: {
+        id: String(row.id),
+        idUser: String(row.idUser),
+        idWorkout: String(row.idWorkout),
+        tokenHash: String(row.tokenHash ?? ''),
+        sharePhoto: Number(row.sharePhoto),
+        shareVideo: Number(row.shareVideo),
+        shareAudio: Number(row.shareAudio),
+        shareMoreI: Number(row.shareMoreI),
+        registerDate: String(row.registerDate ?? ''),
+      },
+      isFavorite: Number(row.isFavorite),
+      createdAt: String(row.createdAt),
+    }));
+  }
+
+  async addReceived(idUser: string, link: ShareLinkRow): Promise<void> {
+    await this.db.query('INSERT IGNORE INTO workout_received (idUser, idShare, idWorkout) VALUES (?, ?, ?)', [idUser, link.id, link.idWorkout]);
+  }
+
+  async removeReceived(idUser: string, idWorkout: string): Promise<number> {
+    const [result] = await this.db.query<ResultSetHeader>('DELETE FROM workout_received WHERE idUser = ? AND idWorkout = ?', [idUser, idWorkout]);
+    return result.affectedRows;
+  }
+
+  async setReceivedFavorite(idUser: string, idWorkout: string, isFavorite: boolean): Promise<void> {
+    await this.db.query('UPDATE workout_received SET isFavorite = ? WHERE idUser = ? AND idWorkout = ?', [isFavorite ? 1 : 0, idUser, idWorkout]);
   }
 
   private async contextsOf(idUser: string, ids: string[], onlyVisible: boolean): Promise<WorkoutContext[]> {

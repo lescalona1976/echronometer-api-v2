@@ -8,6 +8,7 @@ import { isBlocked } from '../horses/horses.model.js';
 import { shareTokenHash } from '../horses/horses.service.js';
 import {
   WORKOUT_FIELDS,
+  addOptions,
   blockedIn,
   canCreateIn,
   canEditWorkout,
@@ -15,10 +16,14 @@ import {
   executesScheduled,
   isHorseless,
   lapInserts,
+  linkOptions,
   publicShareView,
+  receivedView,
   sameFields,
   sameLaps,
   workoutView,
+  type ReceivedRow,
+  type ShareLinkRow,
   type WorkoutChangeRow,
   type WorkoutContext,
   type ShareOptions,
@@ -148,7 +153,16 @@ export class WorkoutsService implements ChangeSource {
 
   // 4.3: favorito y «Nuevo». Lo mismo dos veces no escribe.
   async setMarks(idUser: string, idWorkout: string, marks: WorkoutMarksInput) {
-    const context = visibleOr404(await this.start(idUser, idWorkout));
+    const found = await this.start(idUser, idWorkout);
+    // 4.7b: el favorito de un trabajo recibido vive en `workout_received`. «Nuevo» no aplica a lo recibido.
+    if (found && !found.visible && !blockedIn(found)) {
+      const [received] = await this.receivedItems(idUser, idWorkout);
+      if (received) {
+        if (marks.isFavorite !== undefined) await this.store.setReceivedFavorite(idUser, idWorkout, marks.isFavorite);
+        return { ...received, me: { isFavorite: marks.isFavorite ?? received.me.isFavorite, isNew: false } };
+      }
+    }
+    const context = visibleOr404(found);
     if (blockedIn(context)) throw new AppError('ACCESS_BLOCKED', MESSAGES.ACCESS_BLOCKED);
     const changes: WorkoutMarksInput = {};
     if (marks.isFavorite !== undefined && marks.isFavorite !== (context.marks?.isFavorite === 1)) changes.isFavorite = marks.isFavorite;
@@ -210,15 +224,112 @@ export class WorkoutsService implements ChangeSource {
   // 4.7, sin sesión: el código es el permiso. Como Caballos (resolveLink), el enlace deja de servir si quien lo generó ya no
   // puede compartirlo; y como el API 1, un agendado todavía no se muestra.
   async publicShare(code: string) {
-    const notFound = () => new AppError('SHARE_LINK_NOT_FOUND', MESSAGES.SHARE_LINK_NOT_FOUND);
-    const link = await this.store.findShareLink(shareTokenHash(code));
-    if (!link) throw notFound();
-    const [context, sharer] = await Promise.all([this.store.context(link.idUser, link.idWorkout), this.store.sharer(link.idUser)]);
-    if (!context || !sharer || sharer.status !== 1 || context.workout.isCalendar === 1) throw notFound();
-    if (!context.visible || blockedIn(context) || !canEditWorkout(context, link.idUser)) throw notFound();
+    const { link, context, sharer } = await this.resolveCode(code);
     const horse = context.horseless ? null : await this.store.publicHorse(context.workout.idHorse);
-    const options = { photos: link.sharePhoto === 1, videos: link.shareVideo === 1, audios: link.shareAudio === 1, details: link.shareMoreI === 1 };
-    return publicShareView(context, options, horse, { firstName: sharer.firstName, lastName: sharer.lastName }, this.options.mediaOrigin ?? '');
+    return publicShareView(context, linkOptions(link), horse, sharer, this.options.mediaOrigin ?? '');
+  }
+
+  // 4.7b, con sesión: qué pasaría al agregar el trabajo del enlace. No cambia nada.
+  async receivePreview(idUser: string, code: string) {
+    const [, found] = await Promise.all([requireActiveUser(this.users, idUser), this.resolveCode(code)]);
+    const { link, context, sharer } = found;
+    const { outcome } = await this.receiveOutcome(idUser, link);
+    const horse = context.horseless ? null : await this.store.publicHorse(context.workout.idHorse);
+    const w = context.workout;
+    return {
+      outcome,
+      idWorkout: w.id,
+      horse: horse ? { name: String(horse.name ?? '') } : null,
+      workout: { date: w.date, utcOffset: w.utcOffset, distance: w.distance, actualDistanceFurlongs: w.actualDistanceFurlongs, workoutTime: w.workoutTime },
+      sharedBy: sharer,
+      options: linkOptions(link),
+    };
+  }
+
+  // 4.7b: agregarlo a mi cuenta. El bloqueado no puede (decisión 2 del 14-Dic); quien ya lo ve por la vía normal no guarda nada
+  // (regla del 8-Dic). Con otro enlace del mismo trabajo, este suma sus interruptores (decisión 4).
+  async receiveAccept(idUser: string, code: string) {
+    const [, found] = await Promise.all([requireActiveUser(this.users, idUser), this.resolveCode(code)]);
+    const { outcome, sees } = await this.receiveOutcome(idUser, found.link);
+    if (outcome === 'blocked') throw new AppError('ACCESS_BLOCKED', MESSAGES.ACCESS_BLOCKED);
+    if (sees) return { outcome: 'open' as const };
+    await this.store.addReceived(idUser, found.link);
+    const [received] = await this.receivedItems(idUser, found.link.idWorkout);
+    // Entre leer y guardar pudo dejar de valer (lo borraron, o quien compartió perdió el permiso): como un enlace que no sirve.
+    if (!received) throw new AppError('SHARE_LINK_NOT_FOUND', MESSAGES.SHARE_LINK_NOT_FOUND);
+    return { outcome: 'added' as const, received };
+  }
+
+  // 4.7b: la lista completa de lo recibido que vale. La app la pide en cada sincronización y reemplaza la suya.
+  async receivedList(idUser: string) {
+    await requireActiveUser(this.users, idUser);
+    return { received: await this.receivedItems(idUser) };
+  }
+
+  // 4.7b, «Quitar de mi cuenta». Repetirlo es seguro.
+  async removeReceived(idUser: string, idWorkout: string) {
+    await requireActiveUser(this.users, idUser);
+    return { removed: (await this.store.removeReceived(idUser, idWorkout)) > 0 };
+  }
+
+  // El enlace por su código, si todavía sirve: quien lo generó sigue activo y puede editar el trabajo, y no es un agendado.
+  private async resolveCode(code: string): Promise<{ link: ShareLinkRow; context: WorkoutContext; sharer: { firstName: string; lastName: string } }> {
+    const link = await this.store.findShareLink(shareTokenHash(code));
+    const works = link ? await this.linkWorks(link, new Map()) : null;
+    if (!link || !works) throw new AppError('SHARE_LINK_NOT_FOUND', MESSAGES.SHARE_LINK_NOT_FOUND);
+    return { link, ...works };
+  }
+
+  // `seen` guarda lo ya leído de cada persona y trabajo, para no repetir idas a la base con varios enlaces.
+  private async linkWorks(link: ShareLinkRow, seen: Map<string, Promise<[WorkoutContext | null, Awaited<ReturnType<WorkoutsStore['sharer']>>]>>) {
+    const key = `${link.idUser}|${link.idWorkout}`;
+    let pending = seen.get(key);
+    if (!pending) {
+      pending = Promise.all([this.store.context(link.idUser, link.idWorkout), this.store.sharer(link.idUser)]);
+      seen.set(key, pending);
+    }
+    const [context, sharer] = await pending;
+    if (!context || !sharer || sharer.status !== 1 || context.workout.isCalendar === 1) return null;
+    if (!context.visible || blockedIn(context) || !canEditWorkout(context, link.idUser)) return null;
+    return { context, sharer: { firstName: sharer.firstName, lastName: sharer.lastName } };
+  }
+
+  // 4.7b: open (ya lo ve, o ya lo agregó y vale), new, before (Guest y anterior a su entrada) o blocked.
+  private async receiveOutcome(idUser: string, link: ShareLinkRow) {
+    const mine = await this.store.context(idUser, link.idWorkout);
+    if (mine && blockedIn(mine)) return { outcome: 'blocked' as const, sees: false };
+    if (mine?.visible) return { outcome: 'open' as const, sees: true };
+    if ((await this.receivedItems(idUser, link.idWorkout)).length > 0) return { outcome: 'open' as const, sees: false };
+    return { outcome: mine?.accessType ? ('before' as const) : ('new' as const), sees: false };
+  }
+
+  // Lo recibido que vale, un elemento por trabajo: no lo veo por la vía normal, no estoy bloqueado y al menos uno de sus enlaces
+  // sirve. Las opciones son la suma de esos enlaces; `sharedBy`, el primero.
+  private async receivedItems(idUser: string, idWorkout?: string) {
+    const rows = await this.store.receivedRows(idUser, idWorkout);
+    const byWorkout = new Map<string, ReceivedRow[]>();
+    for (const row of rows) byWorkout.set(row.link.idWorkout, [...(byWorkout.get(row.link.idWorkout) ?? []), row]);
+    const seen = new Map<string, Promise<[WorkoutContext | null, Awaited<ReturnType<WorkoutsStore['sharer']>>]>>();
+    const items = await Promise.all(
+      [...byWorkout.entries()].map(async ([id, group]) => {
+        const mine = await this.store.context(idUser, id);
+        if (!mine || mine.visible || blockedIn(mine)) return null;
+        const works = (await Promise.all(group.map(async (row) => ({ row, works: await this.linkWorks(row.link, seen) })))).filter((item) => item.works);
+        const first = works[0];
+        if (!first?.works) return null;
+        const options = works.reduce((sum, item) => addOptions(sum, linkOptions(item.row.link)), linkOptions(first.row.link));
+        const isFavorite = group.some((row) => row.isFavorite === 1);
+        // El nombre del caballo: quien lo recibe puede no tenerlo en el teléfono.
+        const horse = mine.horseless ? null : await this.store.publicHorse(mine.workout.idHorse);
+        return {
+          ...receivedView(mine, idUser, options, isFavorite),
+          horse: horse ? { name: String(horse.name ?? '') } : null,
+          sharedBy: first.works.sharer,
+          options,
+        };
+      }),
+    );
+    return items.filter((item) => item !== null);
   }
 
   // 128 bits de un HMAC: el mismo enlace sin guardar el código en claro (04, 4.7). La base guarda solo su huella.

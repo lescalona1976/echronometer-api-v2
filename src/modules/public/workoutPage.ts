@@ -16,6 +16,7 @@ const TEXT = {
     sharedBy: (who: string) => `compartido por ${who}`,
     inTime: (distance: string, time: string) => `${distance} en ${time}`,
     title: 'Trabajo compartido',
+    open: 'Abrir en la app',
     time: 'Tiempo',
     totalTime: 'Tiempo total',
     distance: 'Distancia',
@@ -57,6 +58,7 @@ const TEXT = {
     sharedBy: (who: string) => `shared by ${who}`,
     inTime: (distance: string, time: string) => `${distance} in ${time}`,
     title: 'Shared workout',
+    open: 'Open in the app',
     time: 'Time',
     totalTime: 'Total time',
     distance: 'Distance',
@@ -280,6 +282,8 @@ function voiceCard(files: PublicFile[], lang: Lang): string {
   return `<section class="card" data-group><h2>${t.voice}</h2>${items.join('')}</section>`;
 }
 
+// «Abrir en la app» apunta a la misma dirección, como la del caballo y eAuction 2.0: con la app instalada el sistema la abre; es el
+// respaldo para cuando el teléfono mostró la página igual (Luis, 14-Dic: la web solo si la app no lo abre).
 export function workoutPage(view: PublicShare, lang: Lang, nonce: string, url: string, logoUrl: string): string {
   const t = TEXT[lang];
   const { who, horse } = names(view);
@@ -296,6 +300,7 @@ export function workoutPage(view: PublicShare, lang: Lang, nonce: string, url: s
     <div class="head"><div class="tag">${icon('horse')}</div><h1>${e(who ? t.shared(who, horse) : t.sharedNobody(horse))}</h1></div>
     ${when ? `<div class="when">${e(when)}</div>` : ''}
     ${stats.length ? `<div class="stats">${stats.map(([value, name]) => `<div class="stat"><b>${e(value!)}</b><span>${name}</span></div>`).join('')}</div>` : ''}
+    <a class="btn" href="${e(url)}">${t.open}</a>
   </main>
   ${lapsCard(view, lang)}${workCard(view, lang)}${horseCard(view, lang)}${mediaCard(view.media, lang)}${voiceCard(view.media, lang)}
   <div class="install"><span>${t.install}</span>${storeBadges(lang)}</div>
@@ -357,6 +362,7 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:1
 .wave{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.wave i{display:block;height:100%;width:0;background:var(--mode)}
 .audio small{color:var(--muted);font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
 .note{margin:0;font-size:12.5px;color:var(--muted)}.mid{text-align:center}
+.btn{display:block;text-align:center;text-decoration:none;font:600 16px var(--body);padding:13px 16px;border-radius:12px;background:var(--mode);color:var(--on-mode)}
 .rail:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 `;
 

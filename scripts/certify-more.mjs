@@ -139,6 +139,7 @@ function exclusions() {
     userhorseworkout: ['idUser', mine.users],
     sharehorse: ['idUser', mine.users],
     shareworkout: ['idUser', mine.users],
+    workout_received: ['idUser', mine.users],
     accesslog: ['idUser', mine.users],
     usertoken: ['idUser', mine.users],
     galleryrating: ['idUser', mine.users],
@@ -331,6 +332,12 @@ try {
   await link('sharehorse', { idUser: idPartner, idHorse: partnerHorse, idUserShared: `${idPartner},${idDelete}` });
   await link('sharehorse', { idUser: idPartner, idHorse: partnerHorse, idUserShared: trap });
   await link('shareworkout', { idUser: idPartner, idWorkout: partnerWorkout, idUserShared: idDelete });
+  // 4.7b: lo que recibió por enlace (el trabajo del compañero) y lo que el compañero recibió de él (su trabajo propio).
+  const shareOf = async (idUser, idWorkout) => (await one('SELECT id FROM shareworkout WHERE idUser = ? AND idWorkout = ?', [idUser, idWorkout])).id;
+  await db.query('INSERT INTO workout_received (idUser, idShare, idWorkout) VALUES (?, ?, ?), (?, ?, ?)', [
+    idDelete, await shareOf(idPartner, partnerWorkout), partnerWorkout,
+    idPartner, await shareOf(idDelete, ownWorkout), ownWorkout,
+  ]);
   // Un cronómetro en vivo suyo.
   const stream = randomUUID();
   await db.query("INSERT INTO workoutstream (id, idHorse, createdBy, updatedBy, status, registerDate) VALUES (?, ?, ?, ?, 1, NOW())", [
@@ -368,12 +375,14 @@ try {
       await Promise.all(
         [
           'userhorse', 'userhorseworkout', 'sharehorse', 'shareworkout', 'accesslog', 'usertoken', 'galleryrating', 'notification',
-          'user_session', 'user_device_limit', 'user_device_block_log', 'user_password_reset', 'user_refresh_token',
+          'workout_received', 'user_session', 'user_device_limit', 'user_device_block_log', 'user_password_reset', 'user_refresh_token',
           'email_verification_code',
         ].map(async (table) => [table, await total(`SELECT COUNT(*) FROM ${table} WHERE idUser = ?`, [idDelete])]),
       ),
     ),
     password_resets: await total('SELECT COUNT(*) FROM password_resets WHERE email = ?', [email('delete')]),
+    // Lo que el compañero recibió por un enlace suyo: el enlace se va con él.
+    partnerReceived: await total('SELECT COUNT(*) FROM workout_received WHERE idUser = ? AND idWorkout = ?', [idPartner, ownWorkout]),
   });
   const beforeDelete = await gone();
   const ownRows = Object.values(beforeDelete).reduce((sum, count) => sum + count, 0);
@@ -425,6 +434,7 @@ try {
   const ids = (list) => (list.length > 0 ? list : ['']);
   await db.query('DELETE FROM workouttimestream WHERE idWorkout IN (?)', [ids(mine.streams)]);
   await db.query('DELETE FROM workoutstream WHERE id IN (?)', [ids(mine.streams)]);
+  await db.query('DELETE FROM workout_received WHERE idWorkout IN (?) OR idUser IN (?)', [ids(mine.workouts), ids(mine.users)]);
   await db.query('DELETE FROM shareworkout WHERE idWorkout IN (?)', [ids(mine.workouts)]);
   await db.query('DELETE FROM userhorseworkout WHERE idWorkout IN (?)', [ids(mine.workouts)]);
   await db.query('DELETE FROM workouttime WHERE idWorkout IN (?)', [ids(mine.workouts)]);

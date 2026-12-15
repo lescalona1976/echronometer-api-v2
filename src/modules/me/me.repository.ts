@@ -248,6 +248,12 @@ export class MeRepository {
       // Pasos 3 a 6: los trabajos.
       // Con la lista vacía, la parte `IN (...)` no se ejecuta: un relleno como `''` coincidiría con filas ajenas (en esta base
       // `''` es «sin caballo»; revisión de Claude, 8-Dic).
+      // Lo que recibí y lo que otros recibieron por mis enlaces (04, 4.7b), antes que los enlaces.
+      await run(
+        "workout_received",
+        "DELETE FROM workout_received WHERE idUser = ? OR idShare IN (SELECT id FROM shareworkout WHERE idUser = ?)",
+        [idUser, idUser],
+      );
       await run("shareworkout", "DELETE FROM shareworkout WHERE idUser = ?", [
         idUser,
       ]);
@@ -257,6 +263,11 @@ export class MeRepository {
         [idUser],
       );
       if (workouts.length > 0) {
+        await run(
+          "workout_received",
+          "DELETE FROM workout_received WHERE idWorkout IN (?)",
+          [workouts],
+        );
         await run(
           "shareworkout",
           "DELETE FROM shareworkout WHERE idWorkout IN (?)",

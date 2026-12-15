@@ -156,7 +156,6 @@ const STYLES = `${SHARE_STYLES}
 .photo img{width:100%;height:100%;object-fit:cover;display:block}
 .level{display:inline-flex;align-items:center;gap:6px;justify-self:start;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-weight:600;font-size:14px}
 .level i{width:10px;height:10px;border-radius:50%;background:var(--accent)}
-.btn{display:block;text-align:center;text-decoration:none;font:600 16px var(--body);padding:13px 16px;border-radius:12px;background:var(--mode);color:var(--on-mode)}
 ul.can{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
 `;
 

@@ -1,6 +1,6 @@
 // Los tipos, las reglas y las vistas del tramo de Trabajos (04-TRABAJOS, secciones 3, 4 y 7.4). Sin base y sin HTTP: los usan
 // el servicio, el repositorio y los dobles de las pruebas.
-import { publicFiles } from '../../shared/mediaFiles.js';
+import { mediaKindOf, publicFiles } from '../../shared/mediaFiles.js';
 import { isBlocked, type MediaUpdate } from '../horses/horses.model.js';
 
 // Los valores del API actual (workout.controller.js, líneas 53-66). Los tipos son los de la 2.3.1 (Luis, 8-Dic).
@@ -149,7 +149,17 @@ export interface WorkoutsStore {
   createShareLink(row: Omit<ShareLinkRow, 'registerDate'>): Promise<void>;
   sharer(idUser: string): Promise<{ firstName: string; lastName: string; status: number } | null>;
   publicHorse(idHorse: string): Promise<Record<string, unknown> | null>;
+  // 4.7b: lo que recibí por enlaces que todavía existen (con su enlace); de un trabajo, o de todos.
+  receivedRows(idUser: string, idWorkout?: string): Promise<ReceivedRow[]>;
+  // Repetir es seguro: la clave es (persona, enlace).
+  addReceived(idUser: string, link: ShareLinkRow): Promise<void>;
+  // Cuántas filas quitó.
+  removeReceived(idUser: string, idWorkout: string): Promise<number>;
+  setReceivedFavorite(idUser: string, idWorkout: string, isFavorite: boolean): Promise<void>;
 }
+
+// 4.7b: una fila de `workout_received` con su enlace de `shareworkout`.
+export type ReceivedRow = { link: ShareLinkRow; isFavorite: number; createdAt: string };
 
 // 4.2, el aviso al crear o al ejecutar un agendado (API 1: fcm.service.js, droplet).
 export type NoticeKind = 'scheduled' | 'executed';
@@ -254,6 +264,32 @@ export function publicShareView(
     media,
     sharedBy,
     options,
+  };
+}
+
+// 4.7b: los interruptores de un enlace, y la suma de varios (decisión 4 del 14-Dic).
+export function linkOptions(link: ShareLinkRow): ShareOptions {
+  return { photos: link.sharePhoto === 1, videos: link.shareVideo === 1, audios: link.shareAudio === 1, details: link.shareMoreI === 1 };
+}
+export function addOptions(a: ShareOptions, b: ShareOptions): ShareOptions {
+  return { photos: a.photos || b.photos, videos: a.videos || b.videos, audios: a.audios || b.audios, details: a.details || b.details };
+}
+
+// 4.7b: un trabajo recibido, con la forma de 4.1 y solo lo que eligió quien compartió. Los archivos públicos de los tipos elegidos;
+// «Más información», si se eligió; nunca comentarios, el comentario del creador ni el clima (regla 2 del 8-Dic).
+export function receivedView(context: WorkoutContext, idUser: string, options: ShareOptions, isFavorite: boolean) {
+  const view = workoutView({ ...context, marks: null }, idUser);
+  const wanted = { photo: options.photos, video: options.videos, audio: options.audios };
+  const media = view.workout.media.filter((item) => {
+    if (item.audience !== 'public') return false;
+    const kind = mediaKindOf(String(item.filename ?? '').split(',')[0]?.trim() ?? '', typeof item.type === 'string' ? item.type : '');
+    return kind !== null && wanted[kind];
+  });
+  const details = options.details ? {} : { trainer: '', jockey: '', workoutType: '', racecourse: '', surface: '', trackCondition: '' };
+  return {
+    workout: { ...view.workout, ...details, media, comments: '', isVisibleComments: 0, weatherData: null },
+    laps: view.laps,
+    me: { isFavorite, isNew: false },
   };
 }
 

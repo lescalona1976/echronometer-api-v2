@@ -37,6 +37,11 @@ if ((await total("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCH
   await db.end();
   process.exit(1);
 }
+if ((await total("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'workout_received'", [TEST_DB])) === 0) {
+  console.log('La migración 008 no está aplicada en echronometer_test. Nada que certificar.');
+  await db.end();
+  process.exit(1);
+}
 const withTriggers = (await total("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? AND TRIGGER_NAME = 'trg_workout_tombstone'", [TEST_DB])) === 1;
 
 const mailer = { async sendVerificationCode() { return true; }, async sendWelcome() {}, async sendPasswordReset() { return true; }, async sendSupport() { return true; } };
@@ -149,6 +154,7 @@ const exclusions = () => ({
   notification: [['idUser', mine.users]],
   usertoken: [['idUser', mine.users]],
   shareworkout: [['idWorkout', mine.workouts]],
+  workout_received: [['idUser', mine.users], ['idWorkout', mine.workouts]],
   sync_tombstone: [['idUser', mine.users], ['idHorse', mine.horses], ['entityId', mine.workouts]],
 });
 async function fingerprints() {
@@ -515,6 +521,45 @@ try {
   await db.query("UPDATE userhorse SET accessType = 'Trainer' WHERE idUser = ? AND idHorse = ?", [T.id, H]);
   record('4.7 público', 'y vuelve con su permiso', '200', await call('GET', `/share-links/workout/${shareCode}`));
 
+  // 4.7b Recibir un trabajo en la app (decisiones del 14-Dic). W1 es de hace 30 días; el Guest entró hace 5.
+  const ME = (code, token) => call('GET', `/share-links/workout/${code}/me`, undefined, token);
+  const ACCEPT = (code, token) => call('POST', `/share-links/workout/${code}/accept`, undefined, token);
+  const outcomeOf = async (code, token) => (await ME(code, token)).body.outcome;
+  record('4.7b recibir', 'sin sesión', '401 UNAUTHORIZED', await ME(shareCode));
+  const shown47b = record('4.7b recibir', 'quien no ve el caballo', '200', await ME(shareCode, X.token));
+  check('4.7b recibir', 'sin el caballo: «new», con caballo, quién y sus opciones', `new Cert ${run} trainer true false true true`, `${shown47b.body.outcome} ${shown47b.body.horse?.name} ${shown47b.body.sharedBy?.firstName} ${shown47b.body.options?.photos} ${shown47b.body.options?.videos} ${shown47b.body.options?.audios} ${shown47b.body.options?.details}`);
+  check('4.7b recibir', 'el Guest, en uno anterior a su entrada: «before»; el bloqueado: «blocked»; Owner y Trainer: «open»', 'before blocked open open', [await outcomeOf(shareCode, G.token), await outcomeOf(shareCode, B.token), await outcomeOf(shareCode, O.token), await outcomeOf(shareCode, T2.token)].join(' '));
+  record('4.7b recibir', 'el bloqueado no puede agregarlo (decisión 2)', '403 ACCESS_BLOCKED', await ACCEPT(shareCode, B.token));
+  const openAccept = record('4.7b recibir', 'quien ya lo ve: se abre directo', '200', await ACCEPT(shareCode, O.token));
+  check('4.7b recibir', 'responde «open» y no guarda nada', 'open 0', `${openAccept.body.outcome} ${await total('SELECT COUNT(*) FROM workout_received WHERE idUser = ?', [O.id])}`);
+  const added = record('4.7b recibir', 'quien no ve el caballo lo agrega', '200', await ACCEPT(shareCode, X.token));
+  check('4.7b recibir', 'responde «added» con el trabajo y sus 3 lapsos', `added ${W1} 3`, `${added.body.outcome} ${added.body.received?.workout?.id} ${added.body.received?.laps?.length}`);
+  check('4.7b recibir', 'solo lectura: sin comentarios ni clima; solo la foto pública (por `filename`, como la vista 4.1), el audio privado no', '|| 0 null cert-a.jpg', `|${added.body.received?.workout?.comments}| ${added.body.received?.workout?.isVisibleComments} ${added.body.received?.workout?.weatherData} ${(added.body.received?.workout?.media ?? []).map((item) => item.filename).join(',')}`);
+  record('4.7b recibir', 'agregarlo otra vez', '200', await ACCEPT(shareCode, X.token));
+  check('4.7b recibir', 'una sola fila y ahora «open»', `1 open`, `${await total('SELECT COUNT(*) FROM workout_received WHERE idUser = ?', [X.id])} ${await outcomeOf(shareCode, X.token)}`);
+  const list = record('4.7b recibir', 'su lista de recibidos', '200', await call('GET', '/workouts/received', undefined, X.token));
+  check('4.7b recibir', 'el trabajo, con quién lo compartió y el nombre del caballo', `1 ${W1} trainer Cert ${run}`, `${list.body.received?.length} ${list.body.received?.[0]?.workout?.id} ${list.body.received?.[0]?.sharedBy?.firstName} ${list.body.received?.[0]?.horse?.name}`);
+  // Decisión 4: con varios enlaces del mismo trabajo, la suma de las opciones.
+  const videoLink = record('4.7b recibir', 'el Owner comparte solo los videos', '201', await call('POST', `/workouts/${W1}/share-links`, { videos: true }, O.token));
+  const videoCode = String(videoLink.body.url ?? '').split('/w/')[1] ?? '';
+  record('4.7b recibir', 'y lo agrega también por ese enlace', '200', await ACCEPT(videoCode, X.token));
+  const summed = (await call('GET', '/workouts/received', undefined, X.token)).body.received ?? [];
+  check('4.7b recibir', 'un solo trabajo, con la suma de las opciones', '1 true true true true', `${summed.length} ${summed[0]?.options?.photos} ${summed[0]?.options?.videos} ${summed[0]?.options?.audios} ${summed[0]?.options?.details}`);
+  const favReceived = record('4.7b recibir', 'lo marca favorito', '200', await call('PUT', `/workouts/${W1}/me`, { isFavorite: true }, X.token));
+  check('4.7b recibir', 'el favorito, en lo recibido y no en el reparto', 'true 0 2', `${favReceived.body.me?.isFavorite} ${await total('SELECT COUNT(*) FROM userhorseworkout WHERE idUser = ?', [X.id])} ${await total('SELECT SUM(isFavorite) FROM workout_received WHERE idUser = ?', [X.id])}`);
+  record('4.7b recibir', 'no puede comentarlo', '404 WORKOUT_NOT_FOUND', await call('PUT', `/workouts/${W1}/comments/me`, { id: randomUUID(), comments: 'no', isVisibleComments: 1 }, X.token));
+  record('4.7b recibir', 'el Guest lo agrega (decisión 1)', '200', await ACCEPT(shareCode, G.token));
+  await db.query("UPDATE userhorse SET accessType = 'Guest' WHERE idUser = ? AND idHorse = ?", [T.id, H]);
+  check('4.7b recibir', 'si quien compartió pierde el permiso, queda solo lo del Owner (videos)', '1 false true', await call('GET', '/workouts/received', undefined, X.token).then((r) => `${r.body.received?.length} ${r.body.received?.[0]?.options?.photos} ${r.body.received?.[0]?.options?.videos}`));
+  check('4.7b recibir', 'y al Guest, que solo tenía ese, se le va', 0, (await call('GET', '/workouts/received', undefined, G.token)).body.received?.length);
+  await db.query("UPDATE userhorse SET accessType = 'Trainer' WHERE idUser = ? AND idHorse = ?", [T.id, H]);
+  check('4.7b recibir', 'y vuelve con su permiso', 1, (await call('GET', '/workouts/received', undefined, G.token)).body.received?.length);
+  const removed = record('4.7b recibir', '«Quitar de mi cuenta»', '200', await call('DELETE', `/workouts/${W1}/received`, undefined, X.token));
+  const removedAgain = record('4.7b recibir', 'quitarlo otra vez', '200', await call('DELETE', `/workouts/${W1}/received`, undefined, X.token));
+  check('4.7b recibir', 'la primera quita y la segunda no; la lista queda vacía', 'true false 0 0', `${removed.body.removed} ${removedAgain.body.removed} ${(await call('GET', '/workouts/received', undefined, X.token)).body.received?.length} ${await total('SELECT COUNT(*) FROM workout_received WHERE idUser = ?', [X.id])}`);
+  record('4.7b recibir', 'un código que no existe', '404 SHARE_LINK_NOT_FOUND', await ME('A'.repeat(22), X.token));
+  // El del Guest se queda: al borrar W1 (4.5) tiene que irse con él.
+
   // 05-PAGINAS § 7: la página del enlace, con el mismo código y sin sesión.
   const web = async (code, lang = 'es-CR') => {
     const response = await fetch(`${base}/w/${code}`, { headers: { 'accept-language': lang } });
@@ -555,6 +600,7 @@ try {
   record('4.7 público', 'el trabajo borrado ya no se abre', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/workout/${shareCode}`));
   check('página /w/', 'el trabajo borrado: la misma página de «no encontramos»', '404 true', await web(shareCode).then((page) => `${page.status} ${page.html.includes('No encontramos este trabajo')}`));
   check('4.7 público', 'y sus enlaces se fueron con él', 0, await total('SELECT COUNT(*) FROM shareworkout WHERE idWorkout = ?', [W1]));
+  check('4.7b recibir', 'y lo recibido también', 0, await total('SELECT COUNT(*) FROM workout_received WHERE idWorkout = ?', [W1]));
   check('4.5 borrar', 'el caballo sigue en la bajada completa del Owner', 'true', (await syncAll(O.token)).changes.some((change) => change.kind === 'horse' && change.id === H));
 
   // 4.5b La baja del panel (007): pone `status = 0` y la fila se queda. Se usa su misma sentencia.
@@ -697,6 +743,8 @@ try {
   for (const table of Object.keys(othersBefore)) check('Otros usuarios', `${table}: filas/huella sin cambios`, othersBefore[table], othersAfter[table]);
 } finally {
   const when = async (list, sql) => { if (list.length > 0) await db.query(sql, [list]); };
+  await when(mine.workouts, 'DELETE FROM workout_received WHERE idWorkout IN (?)');
+  await when(mine.users, 'DELETE FROM workout_received WHERE idUser IN (?)');
   await when(mine.workouts, 'DELETE FROM shareworkout WHERE idWorkout IN (?)');
   await when(mine.workouts, 'DELETE FROM userhorseworkout WHERE idWorkout IN (?)');
   await when(mine.workouts, 'DELETE FROM workout WHERE id IN (?)');

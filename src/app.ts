@@ -169,7 +169,7 @@ export function createApp({
   app.use('/workouts', workoutRoutes({ requireAuth, service: workoutsService }));
   app.use('/horses', horseRoutes(horses));
   app.use('/live', liveRoutes(requireAuth, new LiveService(repository, liveRepository, fileStore, new LiveNotices(workoutsRepository, push, logger))));
-  app.use('/share-links/workout', workoutShareRoutes(workoutsService));
+  app.use('/share-links/workout', workoutShareRoutes(workoutsService, requireAuth));
   app.use('/share-links', shareLinkRoutes(horses));
   app.use('/sync', syncRoutes(horses));
   // El clima del cronómetro (07-CLIMA), como eAuction 2.0: la llave solo aquí.

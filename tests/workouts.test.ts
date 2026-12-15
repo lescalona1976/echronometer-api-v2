@@ -19,6 +19,7 @@ import {
   type CommentRecord,
   type Cursor,
   type LapRow,
+  type ReceivedRow,
   type ShareLinkRow,
   type WorkoutChangeRow,
   type WorkoutContext,
@@ -237,6 +238,7 @@ class FakeStore implements WorkoutsStore {
     return this.commentsByKey.delete(`${idWorkout}|${idUser}`);
   }
   async deleteWorkout(idWorkout: string) {
+    this.received = this.received.filter((row) => row.idWorkout !== idWorkout);
     return this.workouts.delete(idWorkout) ? { workout: 1 } : null;
   }
   async changes(_idUser: string, _after: Cursor | null, _limit: number): Promise<WorkoutChangeRow[]> {
@@ -272,6 +274,27 @@ class FakeStore implements WorkoutsStore {
   }
   async publicHorse() {
     return { name: 'Cert horse' };
+  }
+  // 4.7b: lo recibido, por persona y enlace; solo cuentan los enlaces que existen.
+  received: { idUser: string; idShare: string; idWorkout: string; isFavorite: number; createdAt: string }[] = [];
+  async receivedRows(idUser: string, idWorkout?: string): Promise<ReceivedRow[]> {
+    const links = new Map([...this.links.values()].map((link) => [link.id, link]));
+    return this.received
+      .filter((row) => row.idUser === idUser && (idWorkout === undefined || row.idWorkout === idWorkout) && links.has(row.idShare))
+      .map((row) => ({ link: links.get(row.idShare)!, isFavorite: row.isFavorite, createdAt: row.createdAt }));
+  }
+  async addReceived(idUser: string, link: ShareLinkRow) {
+    if (!this.received.some((row) => row.idUser === idUser && row.idShare === link.id)) {
+      this.received.push({ idUser, idShare: link.id, idWorkout: link.idWorkout, isFavorite: 0, createdAt: String(this.received.length).padStart(4, '0') });
+    }
+  }
+  async removeReceived(idUser: string, idWorkout: string) {
+    const before = this.received.length;
+    this.received = this.received.filter((row) => !(row.idUser === idUser && row.idWorkout === idWorkout));
+    return before - this.received.length;
+  }
+  async setReceivedFavorite(idUser: string, idWorkout: string, isFavorite: boolean) {
+    for (const row of this.received) if (row.idUser === idUser && row.idWorkout === idWorkout) row.isFavorite = isFavorite ? 1 : 0;
   }
 }
 
@@ -657,5 +680,120 @@ describe('share links (4.7)', () => {
     const full = publicShareView(contextOf(workout, 'Trainer'), { photos: true, videos: true, audios: true, details: true }, null, { firstName: 'A', lastName: 'B' }, 'https://x.invalid');
     expect(full.media).toHaveLength(3);
     expect(full.workout.trainer).toBe('T');
+  });
+});
+
+// 4.7b: recibir un trabajo en la app (360_ENLACE_TRABAJO_20261214 y su maqueta; reglas del 8-Dic y decisiones del 14-Dic).
+describe('receive a workout in the app (4.7b)', () => {
+  const BASIC = { photos: false, videos: false, audios: false, details: false };
+  const MEDIA = [
+    { filename: 'p.jpg', type: 'image/jpeg' },
+    { filename: 'v.mp4', type: 'video/mp4' },
+    { filename: 't.jpg', type: 'image/jpeg', audience: 'team' },
+  ];
+  async function shared(options = BASIC) {
+    const built = build();
+    const id = randomUUID();
+    await built.service.putWorkout('trainer', id, { ...NEW, trainer: 'T', comments: 'mine', isVisibleComments: 1 });
+    built.store.workouts.get(id)!.record.media = MEDIA;
+    const link = async (opts: typeof BASIC, by = 'trainer') => ((await built.service.createShareLink(by, id, opts)).body as { url: string }).url.split('/w/')[1]!;
+    return { ...built, id, link, first: await link(options) };
+  }
+  type Item = { workout: Record<string, unknown>; me: { isFavorite: boolean }; sharedBy: { firstName: string }; options: typeof BASIC };
+  const list = async (service: WorkoutsService, who: string) => (await service.receivedList(who)).received as unknown as Item[];
+
+  it('tells what would happen, and changes nothing: open, new, before, blocked', async () => {
+    const { service, store, id, first } = await shared();
+    const outcome = async (who: string) => ((await service.receivePreview(who, first)) as { outcome: string }).outcome;
+    expect(await outcome('trainer')).toBe('open');
+    expect(await outcome('owner')).toBe('open');
+    expect(await outcome('guest')).toBe('open');
+    expect(await outcome('stranger')).toBe('new');
+    expect(await outcome('blocked')).toBe('blocked');
+    store.hidden.add(`guest|${id}`);
+    expect(await outcome('guest')).toBe('before');
+    const preview = (await service.receivePreview('stranger', first)) as Record<string, unknown>;
+    expect(preview).toMatchObject({ idWorkout: id, horse: { name: 'Cert horse' }, sharedBy: { firstName: 'trainer' }, options: BASIC });
+    expect(store.received).toHaveLength(0);
+    expect(await code(service.receivePreview('stranger', 'A'.repeat(22)))).toBe('SHARE_LINK_NOT_FOUND');
+  });
+
+  it('adds it read-only with only what was chosen; the blocked cannot; who already sees it stores nothing', async () => {
+    const { service, store, first } = await shared();
+    expect(await code(service.receiveAccept('blocked', first))).toBe('ACCESS_BLOCKED');
+    expect(await service.receiveAccept('owner', first)).toEqual({ outcome: 'open' });
+    expect(store.received).toHaveLength(0);
+    const added = (await service.receiveAccept('stranger', first)) as { outcome: string; received: Item };
+    expect(added.outcome).toBe('added');
+    expect(added.received.workout).toMatchObject({ trainer: '', comments: '', isVisibleComments: 0, weatherData: null, media: [] });
+    expect(added.received.sharedBy.firstName).toBe('trainer');
+    // El nombre del caballo, para quien no lo tiene en el teléfono.
+    expect((added.received as unknown as { horse: { name: string } }).horse.name).toBe('Cert horse');
+    // Repetir es seguro, y ahora es «open».
+    await service.receiveAccept('stranger', first);
+    expect(store.received).toHaveLength(1);
+    expect(((await service.receivePreview('stranger', first)) as { outcome: string }).outcome).toBe('open');
+    expect(await list(service, 'stranger')).toHaveLength(1);
+  });
+
+  it('sums the options of several links (decision 4), keeps only public files of those kinds and the details if chosen', async () => {
+    const { service, link, first } = await shared();
+    await service.receiveAccept('stranger', first);
+    await service.receiveAccept('stranger', await link({ ...BASIC, photos: true, details: true }));
+    const [item] = await list(service, 'stranger');
+    expect(item!.options).toEqual({ ...BASIC, photos: true, details: true });
+    expect((item!.workout.media as { filename: string }[]).map((file) => file.filename)).toEqual(['p.jpg']);
+    expect(item!.workout.trainer).toBe('T');
+    expect(item!.workout.comments).toBe('');
+  });
+
+  it('the Guest adds one from before joining (decision 1), and it leaves the list once seen the normal way', async () => {
+    const { service, store, id, first } = await shared();
+    store.hidden.add(`guest|${id}`);
+    expect(((await service.receiveAccept('guest', first)) as { outcome: string }).outcome).toBe('added');
+    expect(await list(service, 'guest')).toHaveLength(1);
+    store.hidden.delete(`guest|${id}`);
+    expect(await list(service, 'guest')).toHaveLength(0);
+  });
+
+  it('keeps its own favorite, outside userhorseworkout; removing is safe to repeat', async () => {
+    const { service, store, id, first } = await shared();
+    await service.receiveAccept('stranger', first);
+    const marked = (await service.setMarks('stranger', id, { isFavorite: true })) as unknown as Item;
+    expect(marked.me.isFavorite).toBe(true);
+    expect(store.marks.has(`stranger|${id}`)).toBe(false);
+    expect((await list(service, 'stranger'))[0]!.me.isFavorite).toBe(true);
+    expect(await service.removeReceived('stranger', id)).toEqual({ removed: true });
+    expect(await service.removeReceived('stranger', id)).toEqual({ removed: false });
+    expect(await list(service, 'stranger')).toHaveLength(0);
+    expect(await code(service.setMarks('stranger', id, { isFavorite: true }))).toBe('WORKOUT_NOT_FOUND');
+  });
+
+  it('disappears when the sharer loses the permission, is disabled, is blocked, or the workout is deleted (rule 3)', async () => {
+    const { service, store, id, first } = await shared();
+    await service.receiveAccept('stranger', first);
+    store.access.set('trainer|h1', 'Guest');
+    expect(await list(service, 'stranger')).toHaveLength(0);
+    store.access.set('trainer|h1', 'Trainer');
+    store.disabled.add('trainer');
+    expect(await list(service, 'stranger')).toHaveLength(0);
+    store.disabled.delete('trainer');
+    expect(await list(service, 'stranger')).toHaveLength(1);
+    store.access.set('stranger|h1', 'Blocked');
+    expect(await list(service, 'stranger')).toHaveLength(0);
+    store.access.delete('stranger|h1');
+    await service.deleteWorkout('trainer', id);
+    expect(await list(service, 'stranger')).toHaveLength(0);
+    expect(store.received).toHaveLength(0);
+  });
+
+  it('works for a workout without a horse, shared by its creator', async () => {
+    const { service } = build();
+    const id = randomUUID();
+    await service.putWorkout('owner', id, { ...NEW, idHorse: null });
+    const shareCode = ((await service.createShareLink('owner', id, BASIC)).body as { url: string }).url.split('/w/')[1]!;
+    const preview = (await service.receivePreview('stranger', shareCode)) as { outcome: string; horse: unknown };
+    expect(preview).toMatchObject({ outcome: 'new', horse: null });
+    expect(((await service.receiveAccept('stranger', shareCode)) as { outcome: string }).outcome).toBe('added');
   });
 });

@@ -185,6 +185,11 @@ describe('shared workout page', () => {
     expect(html.match(/<script/g)).toHaveLength(1);
   });
 
+  it('offers «Abrir en la app» to the same address, in both languages', () => {
+    expect(body(page())).toContain(`<a class="btn" href="${BASE}/w/${CODE}">Abrir en la app</a>`);
+    expect(body(page(share(), 'en'))).toContain('>Open in the app</a>');
+  });
+
   it('writes no inline style: the page policy would block it', () => {
     expect(page(share({ media: publicFiles([{ filename: 'p.jpg,n.m4a', type: '' }], ORIGIN) }))).not.toMatch(/<[^>]+\sstyle=/);
   });
