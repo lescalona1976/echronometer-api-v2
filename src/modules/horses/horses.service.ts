@@ -52,6 +52,15 @@ type Result<T> = { status: number; body: T };
 // Un enlace listo para mostrar o aplicar: el caballo, el nivel que da y quién lo generó.
 type ResolvedLink = { link: ShareLinkRecord; horse: HorseRecord; accessType: GrantableAccess };
 
+// La página pública del enlace de un caballo (05-PAGINAS): lo que mostraba sin sesión la página de la 2.3.1.
+export type PublicHorseShare = {
+  horse: Pick<HorseRecord, 'name' | 'gender' | 'color' | 'dob' | 'sire' | 'dame' | 'media'>;
+  accessType: GrantableAccess;
+  sharedBy: { firstName: string; lastName: string };
+  expiresAt: string | null;
+  expired: boolean;
+};
+
 // 03-CABALLOS, sección 4. El servidor manda: el teléfono solo esconde botones.
 export class HorsesService {
   constructor(
@@ -186,6 +195,20 @@ export class HorsesService {
   // 4.11 y 4.12, GET: lo que la app muestra antes de «Aceptar». No cambia nada.
   async previewShareLink(idUser: string, token: string) {
     return this.preview(idUser, await this.resolveLink(await this.store.findShareLink(shareTokenHash(token)), false));
+  }
+
+  // 05-PAGINAS: lo que ve sin sesión quien abre el enlace en el navegador (`/h/:token`). Solo los enlaces nuevos: el viejo lo sirve
+  // el API 1. Sin trabajos, usuarios ni niveles de nadie; nunca cambia nada. SHARE_LINK_NOT_FOUND si ya no sirve.
+  async publicShareLink(token: string): Promise<PublicHorseShare> {
+    const { link, horse, accessType } = await this.resolveLink(await this.store.findShareLink(shareTokenHash(token)), false);
+    const sharedBy = await this.users.findUserById(link.idUser);
+    return {
+      horse: { name: horse.name, gender: horse.gender, color: horse.color, dob: horse.dob, sire: horse.sire, dame: horse.dame, media: horse.media },
+      accessType,
+      sharedBy: { firstName: sharedBy?.firstName ?? '', lastName: sharedBy?.lastName ?? '' },
+      expiresAt: link.expiresAt,
+      expired: link.expired,
+    };
   }
 
   async previewLegacyLink(idUser: string, ref: string) {

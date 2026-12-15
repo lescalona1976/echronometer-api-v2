@@ -75,3 +75,23 @@ export function publicFiles(items: { filename?: unknown; type?: unknown }[], ori
   }
   return files;
 }
+
+// La lista de una columna `media` (caballo o perfil) en cualquiera de sus formas, como la lee el teléfono (`mediaItemsOf`,
+// 360_ARCHIVOS, P11): la lista; el texto con la lista dentro, también dos veces; y el formato del panel, `{"media":[…]}`.
+export function mediaItems(media: unknown): { filename?: unknown; type?: unknown }[] {
+  let value = media;
+  for (let i = 0; i < 2 && typeof value === 'string'; i++) {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value) && 'media' in value) return mediaItems((value as { media: unknown }).media);
+  return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null) : [];
+}
+
+// La foto de un caballo o de un perfil: la primera que un navegador sabe mostrar (el HEIC del iPhone, no). Si no hay, vacío.
+export function profilePhoto(media: unknown, origin: string): string {
+  return publicFiles(mediaItems(media), origin).find((file) => file.kind === 'photo' && !/\.heic$/i.test(file.url))?.url ?? '';
+}

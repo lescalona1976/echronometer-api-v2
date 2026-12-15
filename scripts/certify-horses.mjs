@@ -82,6 +82,11 @@ function record(section, name, expected, got, extraOk = true) {
   results.push({ section, name, expected, got: shown, ok });
   return got;
 }
+// Una página web pública, sin sesión y en español.
+async function page(path) {
+  const response = await fetch(`${base}${path}`, { headers: { 'accept-language': 'es-CR,es;q=0.9' } });
+  return { status: response.status, text: await response.text(), policy: response.headers.get('content-security-policy') ?? '' };
+}
 function check(section, name, expected, actual) {
   const ok = String(actual) === String(expected);
   results.push({ section, name, expected: String(expected), got: String(actual), ok });
@@ -255,6 +260,19 @@ try {
   check('4.10 enlace', 'en la base solo la huella, y vence en 72 h', `${createHash('sha256').update(code).digest('hex')}/1`, `${stored?.tokenHash}/${stored?.in72}`);
   check('4.10 enlace', 'el código no está en la base', '0', await total('SELECT COUNT(*) FROM sharehorse WHERE id = ? OR tokenHash = ? OR idUserShared LIKE ?', [code, code, `%${code}%`]));
 
+  // La página web del enlace (05-PAGINAS, 14-Dic): sin sesión, muestra el caballo y lleva a la app; nunca escribe.
+  const sharedBefore = (await one('SELECT idUserShared FROM sharehorse WHERE id = ?', [stored.id])).idUserShared;
+  const accessBefore = await total('SELECT COUNT(*) FROM userhorse WHERE idHorse = ?', [idHorse]);
+  const web = await page(`/h/${code}`);
+  const horseName = (await one('SELECT name FROM horse WHERE id = ?', [idHorse])).name;
+  check('4.10 página', 'abre sin sesión: el caballo, el nivel, quién lo comparte y el botón a la misma dirección', '200/true/true/true/true',
+    `${web.status}/${web.text.includes(`a ${horseName}</h1>`)}/${web.text.includes('Como Guest</span>')}/${web.text.includes('Olga Cert te compartió')}/${web.text.includes(`href="${config.publicBaseUrl}/h/${code}"`)}`);
+  check('4.10 página', 'solo carga archivos del bucket', 'true', web.policy.includes(`img-src data: ${config.spaces.publicOrigin}`));
+  check('4.10 página', 'la página no escribe', `${accessBefore}/${sharedBefore}`,
+    `${await total('SELECT COUNT(*) FROM userhorse WHERE idHorse = ?', [idHorse])}/${(await one('SELECT idUserShared FROM sharehorse WHERE id = ?', [stored.id])).idUserShared}`);
+  check('4.10 página', 'código inexistente y mal formado: la misma página 404', '404/404/true',
+    await Promise.all([page(`/h/${'A'.repeat(22)}`), page('/h/corto')]).then(([a, b]) => `${a.status}/${b.status}/${a.text.includes('No encontramos este enlace')}`));
+
   const preview = record('4.11 recibir', 'vista previa', '200', await call('GET', `/share-links/${code}`, undefined, friend.token));
   check('4.11 recibir', 'qué llega', 'Guest/new/Olga/null', `${preview.body.accessType}/${preview.body.outcome}/${preview.body.sharedBy?.firstName}/${preview.body.myAccess}`);
   check('4.11 recibir', 'la vista previa no escribe', '0', await total('SELECT COUNT(*) FROM userhorse WHERE idUser = ?', [friend.id]));
@@ -277,6 +295,9 @@ try {
   check('4.11 recibir', 'sigue bloqueado', 'Blocked', (await one('SELECT accessType FROM userhorse WHERE idUser = ? AND idHorse = ?', [blocked.id, idHorse])).accessType);
   await db.query('UPDATE sharehorse SET expiresAt = NOW() - INTERVAL 1 MINUTE WHERE id = ?', [stored.id]);
   record('4.11 recibir', 'vencido', '410 SHARE_LINK_EXPIRED', await call('POST', `/share-links/${code}/accept`, undefined, stranger.token));
+  const expiredPage = await page(`/h/${code}`);
+  check('4.10 página', 'vencido: 410, quién lo compartió y sin el caballo', '410/true/false',
+    `${expiredPage.status}/${expiredPage.text.includes('Pídele a Olga Cert')}/${expiredPage.text.includes(horseName)}`);
   record('4.11 recibir', 'código inexistente', '404 SHARE_LINK_NOT_FOUND', await call('GET', `/share-links/${'A'.repeat(22)}`, undefined, stranger.token));
 
   // Un enlace viejo de la 2.3.1, generado por el Trainer con nivel Owner: da Trainer.

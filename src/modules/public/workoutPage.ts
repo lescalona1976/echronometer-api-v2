@@ -128,7 +128,7 @@ function wallDate(value: string | null, lang: Lang, options: Intl.DateTimeFormat
   if (Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1980) return '';
   return new Intl.DateTimeFormat(lang === 'es' ? 'es' : 'en-US', { timeZone: 'UTC', ...options }).format(date);
 }
-const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+export const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 export function workoutWhen(value: string | null, lang: Lang): string {
   const day = wallDate(value, lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -191,7 +191,7 @@ function openGraph(view: PublicShare, lang: Lang, url: string, logoUrl: string):
   ].join('\n');
 }
 
-const icon = (name: 'horse' | 'chronometer') => `<img src="${asset(`icon-${name}.png`, 'image/png')}" alt="">`;
+export const icon = (name: 'horse' | 'chronometer') => `<img src="${asset(`icon-${name}.png`, 'image/png')}" alt="">`;
 
 function lapsCard(view: PublicShare, lang: Lang): string {
   const t = TEXT[lang];
@@ -231,22 +231,27 @@ function workCard(view: PublicShare, lang: Lang): string {
 }
 
 function horseCard(view: PublicShare, lang: Lang): string {
+  return view.horse ? horseSection(view.horse, lang) : '';
+}
+
+// La tarjeta «El caballo»: nombre, sexo · pelaje · nacimiento y pedigrí. La usan la página del trabajo y la del caballo (`/h/`).
+export function horseSection(horse: Record<string, unknown>, lang: Lang): string {
   const t = TEXT[lang];
-  const { horse } = names(view);
-  if (!view.horse || !horse) return '';
-  const gender = text(view.horse.gender).toLowerCase();
+  const name = text(horse.name);
+  if (!name) return '';
+  const gender = text(horse.gender).toLowerCase();
   const female = gender === 'filly' || gender === 'mare';
-  const coat = COATS[text(view.horse.color)];
-  const born = wallDate(view.horse.dob ? `${text(view.horse.dob)}T00:00:00` : null, lang, { day: 'numeric', month: 'short', year: 'numeric' });
+  const coat = COATS[text(horse.color)];
+  const born = wallDate(horse.dob ? `${text(horse.dob)}T00:00:00` : null, lang, { day: 'numeric', month: 'short', year: 'numeric' });
   const line = [
     t.genders[gender] ?? '',
     coat ? (lang === 'es' ? coat.es[female ? 1 : 0] : coat.en) : '',
     born ? `${lang === 'es' ? (female ? 'nacida el' : 'nacido el') : 'foaled'} ${born}` : '',
   ].filter(Boolean).join(' · ');
-  const sire = text(view.horse.sire);
-  const dam = text(view.horse.dame);
-  const pedigree = sire || dam ? `<div class="ped">${[sire, dam].filter(Boolean).map((name) => `<b>${e(name)}</b>`).join(' <span class="x">×</span> ')}</div>` : '';
-  return `<section class="card"><h2>${t.horse}</h2><div><b class="name">${e(horse)}</b>${line ? `<div class="when">${e(capital(line))}</div>` : ''}</div>${pedigree}</section>`;
+  const sire = text(horse.sire);
+  const dam = text(horse.dame);
+  const pedigree = sire || dam ? `<div class="ped">${[sire, dam].filter(Boolean).map((value) => `<b>${e(value)}</b>`).join(' <span class="x">×</span> ')}</div>` : '';
+  return `<section class="card"><h2>${t.horse}</h2><div><b class="name">${e(name)}</b>${line ? `<div class="when">${e(capital(line))}</div>` : ''}</div>${pedigree}</section>`;
 }
 
 // Las fotos y los videos, en el carrusel de la página de compartir de eAuction. Un archivo que ya no está en el bucket se quita solo.
@@ -310,7 +315,7 @@ export function workoutMissingPage(lang: Lang, nonce: string): string {
   return layout(lang, t.missingTitle, body, nonce, STYLES);
 }
 
-const STYLES = `
+export const STYLES = `
 .page{max-width:640px;gap:16px}
 .sheet p{margin:0;color:var(--muted)}
 .head{display:flex;gap:14px;align-items:center}.head h1{min-width:0;overflow-wrap:anywhere}

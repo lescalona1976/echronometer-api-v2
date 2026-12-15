@@ -361,5 +361,5 @@ export function buildHorses() {
     return { user, token: tokens.sign({ idUser: user.id, deviceId: `device-${count}` }) };
   }
 
-  return { app, clock, users, store, signedIn };
+  return { app, clock, users, store, service, signedIn };
 }
