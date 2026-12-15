@@ -161,6 +161,7 @@ let othersBefore;
 try {
   othersBefore = await fingerprints();
   info('0', 'triggers de la 003b', withTriggers ? 'presentes' : 'ausentes');
+  info('0', 'trigger de la 007', (await total("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? AND TRIGGER_NAME = 'trg_workout_status_off'", [TEST_DB])) === 1 ? 'presente' : 'ausente');
   const O = await signedIn('owner'), T = await signedIn('trainer'), T2 = await signedIn('trainer2'), G = await signedIn('guest');
   const B = await signedIn('blocked'), X = await signedIn('outsider');
   const H = randomUUID();
@@ -555,6 +556,52 @@ try {
   check('página /w/', 'el trabajo borrado: la misma página de «no encontramos»', '404 true', await web(shareCode).then((page) => `${page.status} ${page.html.includes('No encontramos este trabajo')}`));
   check('4.7 público', 'y sus enlaces se fueron con él', 0, await total('SELECT COUNT(*) FROM shareworkout WHERE idWorkout = ?', [W1]));
   check('4.5 borrar', 'el caballo sigue en la bajada completa del Owner', 'true', (await syncAll(O.token)).changes.some((change) => change.kind === 'horse' && change.id === H));
+
+  // 4.5b La baja del panel (007): pone `status = 0` y la fila se queda. Se usa su misma sentencia.
+  const panelOff = (id, extra = '') => db.query(`UPDATE workout SET status = 0, updatedBy = ?${extra} WHERE id = ?`, [O.id, id]);
+  const tombs = (id, what = 'COUNT(*)') => total(`SELECT ${what} FROM sync_tombstone WHERE entity = 'workout' AND entityId = ?`, [id]);
+  // Lo que hace el API 1 al editar (workout.controller.js:1083): no toca `status`.
+  const api1Edit = (id) => db.query("UPDATE workout SET trainer = 'api1', updatedBy = ?, lastAccessDate = CURRENT_TIMESTAMP WHERE id = ?", [O.id, id]);
+  const P1 = wid(), P2 = wid(), P3 = wid(), P4 = wid();
+  for (const id of [P1, P3, P4]) record('4.5b baja del panel', 'el Trainer crea un trabajo de ayer', '201', await call('PUT', `/workouts/${id}`, await NEW(1), T.token));
+  record('4.5b baja del panel', 'X crea uno sin caballo', '201', await call('PUT', `/workouts/${P2}`, await NEW(1, { idHorse: null }), X.token));
+  await api1Edit(P4);
+  await db.query("UPDATE workouttime SET time = time, total = total, lap = IF(lap = '01', '1', lap) WHERE idWorkout = ?", [P4]);
+  check('4.5b baja del panel', 'editar como el API 1 y tocar sus lapsos no anota ninguna baja', 0, await tombs(P4));
+  await settle();
+  const viewersP = { O, T, T2, G, B };
+  const cursorP = {};
+  for (const [name, user] of Object.entries({ ...viewersP, X })) cursorP[name] = (await syncAll(user.token)).cursor;
+  await panelOff(P1);
+  await panelOff(P2);
+  check('4.5b baja del panel', 'la fila y sus 3 lapsos siguen en la base', '0 3', `${(await one('SELECT status FROM workout WHERE id = ?', [P1])).status} ${await total('SELECT COUNT(*) FROM workouttime WHERE idWorkout = ?', [P1])}`);
+  check('4.5b baja del panel', 'una baja para cada uno de los 5 del caballo, sin copia', '5 5 0', `${await tombs(P1)} ${await tombs(P1, 'COUNT(DISTINCT idUser)')} ${await tombs(P1, 'COUNT(payload)')}`);
+  await settle();
+  const gone = [];
+  for (const [name, user] of Object.entries(viewersP)) {
+    const changes = (await syncAll(user.token, cursorP[name])).changes;
+    gone.push(`${name}:${changes.find((change) => change.kind === 'removed' && change.idWorkout === P1)?.reason ?? 'nada'}`);
+  }
+  check('4.5b baja del panel', 'les llega la baja en la siguiente sincronización', 'O:workout T:workout T2:workout G:workout B:workout', gone.join(' '));
+  const xGone = (await syncAll(X.token, cursorP.X)).changes.filter((change) => change.kind === 'removed').map((change) => change.idWorkout);
+  check('4.5b baja del panel', 'sin caballo: solo a su creador, y a X nada del otro', `1 ${P2}`, `${await tombs(P2)} ${xGone.join()}`);
+  check('4.5b baja del panel', 'un teléfono nuevo no lo baja', 'false', String(workoutIds((await syncAll(O.token)).changes).has(P1)));
+  record('4.5b baja del panel', 'editarlo después', '404 WORKOUT_NOT_FOUND', await call('PUT', `/workouts/${P1}`, { baseVersion: await cur(P1), trainer: 'x' }, T.token));
+  record('4.5b baja del panel', 'borrarlo después desde la app', '404 WORKOUT_NOT_FOUND', await call('DELETE', `/workouts/${P1}`, undefined, T.token));
+  await panelOff(P1);
+  await api1Edit(P1);
+  check('4.5b baja del panel', 'darlo de baja otra vez o editarlo ya dado de baja no repite nada', 5, await tombs(P1));
+  // Se recupera: vuelve después de su baja, también para quien no había sincronizado.
+  await db.query('UPDATE workout SET status = 1 WHERE id = ?', [P1]);
+  await settle();
+  const back = (await syncAll(O.token, cursorP.O)).changes.filter((change) => change.idWorkout === P1 || change.id === P1).map((change) => change.kind);
+  check('4.5b baja del panel', 'recuperado: primero la baja y después el trabajo', 'removed workout', back.join(' '));
+  await panelOff(P1);
+  check('4.5b baja del panel', 'y darlo de baja de nuevo vuelve a avisar a los 5', 10, await tombs(P1));
+  await panelOff(P3, `, idHorse = '${H2}'`);
+  check('4.5b baja del panel', 'de baja y de caballo a la vez: avisa a los 5 del caballo de antes', 5, await tombs(P3, 'COUNT(DISTINCT idUser)'));
+  await db.query('DELETE FROM workout WHERE id = ?', [P3]);
+  check('4.5b baja del panel', 'borrarlo de verdad después sigue funcionando, con su copia', '0 1', `${await total('SELECT COUNT(*) FROM workout WHERE id = ?', [P3])} ${await tombs(P3, 'COUNT(payload)')}`);
 
   // 7.5 La zona horaria (Luis, 8-Dic). La base guarda las fechas del acceso en su zona (EST, UTC−5, en el droplet). Con
   // desfase, la ventana compara la hora exacta; sin él, la de siempre. Cada caso cae del otro lado según lleve o no desfase.
